@@ -24,19 +24,23 @@
             <i data-lucide="plus"></i>Новый пост
           </button>
         </div>
-        <nav id="tabs"></nav>
+        <nav id="tabs" aria-label="Разделы"></nav>
         <div id="week">
           <div class="bar">
             <h2 id="month"></h2>
             <div class="grow"></div>
             <button id="today">Сегодня</button
-            ><button id="prev" aria-label="Назад">
+            ><button id="prev" aria-label="Предыдущая неделя">
               <i data-lucide="chevron-left"></i></button
-            ><button id="next" aria-label="Вперёд">
+            ><button id="next" aria-label="Следующая неделя">
               <i data-lucide="chevron-right"></i>
             </button>
           </div>
           <div id="days"></div>
+        </div>
+        <div class="bar" id="dayhead">
+          <h2 id="daylabel"></h2>
+          <small>Московское время</small>
         </div>
         <div id="list"></div>
       </section>
@@ -45,15 +49,26 @@
           <button id="back" aria-label="Вернуться">
             <i data-lucide="arrow-left"></i>
           </button>
-          <h1 id="title">Новый пост</h1>
+          <h1 id="title" tabindex="-1">Новый пост</h1>
+          <span class="grow"></span
+          ><button id="draft">Сохранить черновик</button>
         </div>
+        <nav id="views" aria-label="Режим редактора">
+          <button id="write" aria-pressed="true">Редактор</button
+          ><button id="read" aria-pressed="false">Предпросмотр</button>
+        </nav>
         <div class="grid">
           <div>
             <div class="panel">
-              <div id="tools"></div>
+              <div
+                role="group"
+                aria-label="Форматирование текста"
+                id="tools"
+              ></div>
               <div id="editor"></div>
               <div class="bar" id="photoBar">
-                <button id="attach"><i data-lucide="image-plus"></i>Фото</button
+                <button id="attach">
+                  <i data-lucide="image-plus"></i>Добавить фото</button
                 ><input
                   hidden
                   id="file"
@@ -62,49 +77,51 @@
                 /><small id="count"></small>
               </div>
             </div>
-            <div class="panel">
+            <div id="routes">
               <div class="bar">
-                <h2>Расписание · МСК</h2>
-                <div class="grow"></div>
-                <button
-                  id="swap"
-                  title="Поменять аккаунты местами"
-                  aria-label="Поменять аккаунты местами"
-                >
-                  <i data-lucide="arrow-left-right"></i>
-                </button>
-              </div>
-              <div id="bulk" class="bar">
-                <button id="both">Репост во всех сетях</button
-                ><button id="single">Без репостов</button>
+                <h2>Расписание</h2>
+                <small>МСК</small><span class="grow"></span>
+                <details id="bulk">
+                  <summary>
+                    Для всех сетей<i data-lucide="chevron-down"></i>
+                  </summary>
+                  <div>
+                    <button id="swap">Поменять аккаунты местами</button
+                    ><button id="both">Включить репосты</button
+                    ><button id="single">Отключить репосты</button>
+                  </div>
+                </details>
               </div>
               <div id="targets"></div>
-              <small id="explain"
-                >Репост выйдет во втором аккаунте той же сети сразу после
-                оригинала.</small
-              >
             </div>
-            <div class="panel" id="timing">
+            <div id="problem" role="alert" hidden tabindex="-1"></div>
+            <div id="timing">
               <div class="bar actions">
-                <button id="draft">В черновики</button>
+                <button
+                  id="delete"
+                  class="danger"
+                  aria-label="Удалить пост"
+                  title="Удалить пост"
+                >
+                  <i data-lucide="trash-2"></i>
+                </button>
                 <div class="grow"></div>
-                <button id="now">Сейчас</button
-                ><button class="primary" id="schedule">Запланировать</button>
+                <button id="now">Опубликовать сейчас</button>
+                <button class="primary" id="schedule">Запланировать</button>
               </div>
             </div>
-            <button id="delete" class="danger">Удалить</button>
             <div id="report"></div>
           </div>
           <aside>
             <h2>Предпросмотр</h2>
-            <nav id="networks"></nav>
+            <nav aria-label="Сеть для предпросмотра" id="networks"></nav>
             <div id="preview"></div>
             <p id="hint"></p>
           </aside>
         </div>
       </section>
     </main>
-    <dialog id="info">
+    <dialog id="info" aria-label="Настройки каналов">
       <form method="dialog">
         <div class="bar">
           <h2>Каналы</h2>
@@ -113,8 +130,8 @@
         </div>
         <div id="connections"></div>
         <p>
-          Имена, ID и токены задаются на сервере в .env. Наличие настроек не
-          подтверждает права на публикацию.
+          Названия каналов, их ID и токены задаются в файле .env на сервере.
+          Права на публикацию проверяются при отправке.
         </p>
       </form>
     </dialog>

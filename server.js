@@ -71,6 +71,9 @@ process.on("SIGTERM", () => {
 let stopping = false;
 tick();
 const files = {
+  "/latin.woff2": "font/woff2",
+  "/cyrillic.woff2": "font/woff2",
+  "/inter-license.txt": "text/plain",
   "/": "text/html",
   "/app.js": "application/javascript",
   "/style.css": "text/css",
@@ -79,7 +82,7 @@ const labels = { a: env.NAME_A || "Аккаунт 1", b: env.NAME_B || "Акка
 const ready = Object.fromEntries(
   Object.entries(config).map(([n, c]) => [n, c.ready]),
 );
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader(
     "Content-Security-Policy",
@@ -98,7 +101,12 @@ createServer(async (req, res) => {
   try {
     if (req.method === "GET") {
       if (Object.hasOwn(files, path)) {
-        res.setHeader("Content-Type", files[path] + "; charset=utf-8");
+        if (files[path] === "font/woff2")
+          res.setHeader("Cache-Control", "private, max-age=604800");
+        res.setHeader(
+          "Content-Type",
+          files[path] + (files[path] === "font/woff2" ? "" : "; charset=utf-8"),
+        );
         return res.end(
           readFileSync("public" + (path === "/" ? "/index.html" : path)),
         );
@@ -167,4 +175,7 @@ createServer(async (req, res) => {
     res.statusCode = 400;
     answer({ error: e.code ? "Ошибка обработки запроса" : e.message });
   }
-}).listen(8080, env.HOST || "127.0.0.1");
+});
+server.listen(Number(env.PORT ?? 8080), env.HOST || "127.0.0.1", () =>
+  process.send?.({ port: server.address().port }),
+);

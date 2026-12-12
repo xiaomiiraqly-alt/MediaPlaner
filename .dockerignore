@@ -7,3 +7,5 @@ public/app.js*
 *.log
 
 backup-*/
+public/*.woff2
+public/inter-license.txt

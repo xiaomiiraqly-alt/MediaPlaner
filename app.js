@@ -3,13 +3,14 @@ import StarterKit from "@tiptap/starter-kit";
 import {
   createIcons,
   Layers,
+  ChevronDown,
+  Trash2,
+  ArrowRight,
   Settings,
   Plus,
   ChevronLeft,
   ChevronRight,
   ArrowLeft,
-  ImagePlus,
-  ArrowLeftRight,
   Bold,
   Italic,
   Underline,
@@ -30,13 +31,15 @@ const icons = () =>
   createIcons({
     icons: {
       Layers,
+      ChevronDown,
+      Trash2,
+      ArrowRight,
       Settings,
       Plus,
       ChevronLeft,
       ChevronRight,
       ArrowLeft,
-      ImagePlus,
-      ArrowLeftRight,
+
       Bold,
       Italic,
       Underline,
@@ -96,26 +99,30 @@ async function api(path = "", payload) {
   return r;
 }
 const filters = {
-  scheduled: "План",
+  scheduled: "Календарь",
   draft: "Черновики",
   done: "Опубликовано",
   error: "Ошибки",
 };
-async function refresh() {
+async function refresh(force = false) {
   try {
-    data = await api();
+    const next = await api();
+    if (data && JSON.stringify(data) === JSON.stringify(next) && !force) return;
+    data = next;
     draw();
   } catch (e) {
     toast(e.message);
   }
 }
 function draw() {
+  const focused = document.activeElement;
   const posts = data.posts.flatMap((p) =>
     p.slots?.length ? p.slots.map((slot) => ({ ...p, ...slot })) : [p],
   );
   $("tabs").innerHTML = Object.entries(filters)
     .map(([k, label]) => {
-      let total = posts.filter((p) => p.status === k).length;
+      let total =
+        k === "scheduled" ? 0 : posts.filter((p) => p.status === k).length;
       return (
         '<button data-filter="' +
         k +
@@ -128,6 +135,16 @@ function draw() {
       );
     })
     .join("");
+  $("daylabel").textContent =
+    filter === "scheduled"
+      ? fmt(parse(selected + "T12:00"), {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+        })
+      : filters[filter];
+  for (const button of $("tabs").children)
+    button.setAttribute("aria-pressed", button.dataset.filter === filter);
   $("week").hidden = filter !== "scheduled";
   let t = parse(selected + "T12:00"),
     first = t - ((new Date(t).getUTCDay() + 6) % 7) * 86400000;
@@ -152,6 +169,15 @@ function draw() {
       "</span></button>"
     );
   }).join("");
+  for (const b of $("days").children) {
+    b.setAttribute("aria-pressed", b.dataset.day === selected);
+    b.setAttribute(
+      "aria-description",
+      fmt(parse(b.dataset.day + "T12:00"), { dateStyle: "full" }) +
+        ", публикаций " +
+        (b.querySelector("span").textContent || 0),
+    );
+  }
   let rows = posts.filter((p) =>
     filter === "scheduled"
       ? p.status !== "draft" && day(p.at) === selected
@@ -160,42 +186,37 @@ function draw() {
   if (filter === "scheduled") rows.sort((a, b) => a.at - b.at);
   $("list").innerHTML =
     rows
-      .map(
-        (p) =>
-          '<button class="row" data-id="' +
-          p.id +
-          '"><time>' +
-          (p.at
-            ? (filter === "scheduled"
-                ? ""
-                : fmt(p.at, { day: "numeric", month: "short" }) + " ") +
-              stamp(p.at).slice(-5)
-            : "—") +
-          "</time><b>" +
-          esc(p.title) +
-          "</b><span>" +
-          nets
-            .filter((n) => p.modes[n] && (!p.nets || p.nets.includes(n)))
-            .map(
-              (n) =>
-                badge(n) +
-                (p.modes[n].includes(">")
-                  ? '<span class="repost" title="Репост внутри сети">↻</span>'
-                  : ""),
-            )
-            .join(" ") +
-          '</span><small class="' +
-          p.status +
-          '">' +
-          {
-            scheduled: "В плане",
-            sending: "Отправка",
-            draft: "Черновик",
-            done: "Опубликовано",
-            error: "Ошибка",
-          }[p.status] +
-          "</small></button>",
-      )
+      .map((p) => {
+        const group = new Map();
+        for (const n of nets) {
+          const m = p.modes[n];
+          if (!m || (p.nets && !p.nets.includes(n))) continue;
+          if (!group.has(m)) group.set(m, []);
+          group.get(m).push(n);
+        }
+        const routes = [...group]
+          .map(([m, ns]) => {
+            const names =
+              m === "ab"
+                ? esc(data.labels.a) + " и " + esc(data.labels.b)
+                : esc(data.labels[m[0]]) +
+                  (m.includes(">")
+                    ? '<i data-lucide="arrow-right" aria-label="репост в"></i>' +
+                      esc(data.labels[m[2]])
+                    : "");
+            return (
+              '<span class="route"><span class="badges">' +
+              ns.map(badge).join("") +
+              '</span><span class="path">' +
+              names +
+              "</span></span>"
+            );
+          })
+          .join("");
+        const [title, ...rest] = p.title.split(/\n+/);
+        const time = p.at ? stamp(p.at).slice(-5) : "—";
+        return `<button class="row" data-id="${p.id}" data-first="${p.nets?.[0] || ""}"><time>${time}${filter !== "scheduled" && p.at ? "<small>" + fmt(p.at, { day: "numeric", month: "short" }) + "</small>" : ""}</time><span class="excerpt"><b>${esc(title)}</b><small>${esc(rest.join(" "))}</small></span><span class="destinations">${routes}</span><small class="status ${p.status}">${{ scheduled: "В плане", sending: "Отправка", draft: "Черновик", done: "Опубликовано", error: "Ошибка" }[p.status]}</small><i data-lucide="chevron-right"></i></button>`;
+      })
       .join("") ||
     '<div class="empty"><i data-lucide="calendar-days"></i><h2>' +
       {
@@ -211,6 +232,11 @@ function draw() {
       "</div>";
   if ($("emptyNew")) click("emptyNew", () => openPost());
   icons();
+  for (const key of ["day", "filter", "id"])
+    if (focused?.dataset[key])
+      document
+        .querySelector("[data-" + key + '="' + focused.dataset[key] + '"]')
+        ?.focus({ preventScroll: true });
 }
 click("tabs", (e) => {
   let f = e.target.closest("button")?.dataset.filter;
@@ -238,22 +264,26 @@ for (let [id, x] of [
     draw();
   });
 click("settings", () => {
-  if (!data) return;
+  if (!data)
+    return toast(
+      "Данные ещё не загружены. Проверьте соединение и обновите страницу.",
+    );
   $("connections").innerHTML = nets
     .map(
       (n) =>
-        "<p>" +
+        "<section>" +
         badge(n) +
-        " " +
         ["a", "b"]
           .map(
             (k) =>
+              '<div class="bar">' +
               esc(data.labels[k]) +
-              " — " +
-              (data.ready[n][k] ? "настроен" : "нет настроек"),
+              '<span class="grow"></span><small>' +
+              (data.ready[n][k] ? "Настроено" : "Нет настроек") +
+              "</small></div>",
           )
-          .join("<br>") +
-        "</p>",
+          .join("") +
+        "</section>",
     )
     .join("");
   $("info").showModal();
@@ -263,7 +293,10 @@ click("list", async (e) => {
   let id = e.target.closest("[data-id]")?.dataset.id;
   if (id)
     try {
-      openPost(await api("/" + id));
+      openPost(
+        await api("/" + id),
+        e.target.closest("[data-id]")?.dataset.first,
+      );
     } catch (e) {
       toast(e.message);
     }
@@ -281,11 +314,15 @@ const editor = new Editor({
   editorProps: { attributes: { "aria-label": "Текст поста", role: "textbox" } },
   onUpdate: () => {
     dirty = true;
+    $("problem").hidden = true;
     preview();
   },
   onTransaction: ({ editor }) => {
-    for (let el of $("tools").children)
+    for (let el of $("tools").children) {
       el.classList.toggle("pressed", editor.isActive(el.dataset.mark));
+      if (!["undo", "redo", "clear"].includes(el.dataset.mark))
+        el.setAttribute("aria-pressed", editor.isActive(el.dataset.mark));
+    }
   },
 });
 for (let [icon, title, mark, cmd] of [
@@ -333,6 +370,7 @@ for (let [icon, title, mark, cmd] of [
 ]) {
   let b = document.createElement("button");
   b.title = title;
+  b.setAttribute("aria-label", title);
   b.dataset.mark = mark;
   b.innerHTML = '<i data-lucide="' + icon + '"></i>';
   b.onmousedown = (e) => e.preventDefault();
@@ -355,20 +393,47 @@ function mode(n) {
 function modes() {
   return Object.fromEntries(nets.map((n) => [n, mode(n)]));
 }
+function view(read) {
+  $("compose").classList.toggle("reading", read);
+  $("write").setAttribute("aria-pressed", !read);
+  $("read").setAttribute("aria-pressed", read);
+}
+click("write", () => view(false));
+click("read", () => view(true));
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("summary")) $("bulk").open = false;
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("bulk").open) {
+    $("bulk").open = false;
+    $("bulk").querySelector("summary").focus();
+  }
+});
+const when = (n) => $("date-" + n).value + "T" + $("time-" + n).value;
 function syncRow(n) {
   const k = $(n).value,
     possible = k === "a" || k === "b";
-  $("when-" + n).disabled = locked || !k;
+  for (const key of ["date-", "time-"]) $(key + n).disabled = locked || !k;
+  const value = $("date-" + n).value;
+  $("display-" + n).textContent = value
+    ? value.split("-").reverse().join(".")
+    : "Дата";
+  $("problem").hidden = true;
   $("re-" + n).disabled = locked || !possible;
   $("relabel-" + n).hidden = !possible;
   $("recipient-" + n).textContent =
     "Репост в " + data.labels[k === "a" ? "b" : "a"];
   $("row-" + n).classList.toggle("off", !k);
 }
-function openPost(p = {}) {
-  if (!data) return;
+function openPost(p = {}, firstNet) {
+  if (!data)
+    return toast(
+      "Данные ещё не загружены. Проверьте соединение и обновите страницу.",
+    );
   $("toast").hidden = true;
   current = p;
+  view(false);
+  $("bulk").open = false;
   photo = p.photo || null;
   locked =
     !!p.id &&
@@ -379,10 +444,14 @@ function openPost(p = {}) {
   $("title").textContent = locked
     ? "Отчёт о публикации"
     : p.id
-      ? "Редактирование"
+      ? "Изменить пост"
       : "Новый пост";
-  for (let id of ["bulk", "swap", "timing", "tools", "attach"])
+  for (let id of ["bulk", "draft", "timing", "tools", "attach"])
     $(id).hidden = locked;
+  $("schedule").textContent =
+    p.status === "scheduled" ? "Сохранить изменения" : "Запланировать";
+  $("draft").textContent =
+    p.status === "scheduled" ? "В черновики" : "Сохранить черновик";
   $("delete").hidden = locked || !p.id;
   const base =
     p.at || Math.max(Date.now() + 3600000, parse(selected + "T10:00"));
@@ -391,17 +460,19 @@ function openPost(p = {}) {
     .map(
       (n) => `
    <div class="destination" id="row-${n}">
-   <div class="routehead">${badge(n)}
-   <label id="relabel-${n}"><input type="checkbox" id="re-${n}"><span id="recipient-${n}"></span></label></div>
-   <div class="fields">
-    <select aria-label="Оригинал · ${names[n]}" id="${n}">
-     <option value="a">Оригинал · ${esc(a)}</option>
-     <option value="b">Оригинал · ${esc(b)}</option>
+   <div class="netname">${badge(n)}</div>
+   <div class="account">
+    <select aria-label="Аккаунт для публикации в ${names[n]}" id="${n}">
+     <option value="a">${esc(a)}</option>
+     <option value="b">${esc(b)}</option>
      <option value="ab">Два оригинала</option>
      <option value="">Не публиковать</option>
     </select>
-    <input type="datetime-local" id="when-${n}" aria-label="Дата и время · ${names[n]} (МСК)">
-   </div></div>`,
+   </div>
+   <label class="date"><span id="display-${n}"></span><i data-lucide="calendar-days"></i><input type="date" id="date-${n}" aria-label="Дата публикации в ${names[n]}"></label>
+   <input type="text" inputmode="numeric" placeholder="ЧЧ:ММ" maxlength="5" class="clock" id="time-${n}" aria-label="Время публикации в ${names[n]} по Москве">
+   <label class="repeat" id="relabel-${n}"><input type="checkbox" id="re-${n}"><span id="recipient-${n}"></span></label>
+   </div>`,
     )
     .join("");
   for (let n of nets) {
@@ -409,7 +480,9 @@ function openPost(p = {}) {
     $(n).value = m.includes(">") ? m[0] : m;
     $(n).disabled = locked;
     $("re-" + n).checked = m.includes(">");
-    $("when-" + n).value = stamp(p.times?.[n] || base);
+    const [date, time] = stamp(p.times?.[n] || base).split("T");
+    $("date-" + n).value = date;
+    $("time-" + n).value = time;
     syncRow(n);
     const change = () => {
       syncRow(n);
@@ -422,9 +495,25 @@ function openPost(p = {}) {
       change();
     };
     $("re-" + n).onchange = change;
-    $("when-" + n).oninput = change;
+    $("date-" + n).oninput = change;
+    const clock = $("time-" + n);
+    clock.onfocus = () => clock.select();
+    clock.oninput = (e) => {
+      if (
+        /^\d{3,4}$/.test(clock.value) &&
+        e.inputType !== "deleteContentBackward"
+      )
+        clock.value = clock.value.slice(0, 2) + ":" + clock.value.slice(2);
+      change();
+    };
+    clock.onblur = () => {
+      if (/^\d{1,2}$/.test(clock.value))
+        clock.value = clock.value.padStart(2, "0") + ":00";
+      if (/^\d:\d{2}$/.test(clock.value)) clock.value = "0" + clock.value;
+      preview();
+    };
   }
-  network = nets.find((n) => $(n).value) || "vk";
+  network = firstNet || nets.find((n) => $(n).value) || "vk";
   editor.setEditable(!locked, false);
   editor.commands.setContent(p.doc || "", { emitUpdate: false });
   $("report").innerHTML = locked
@@ -446,7 +535,7 @@ function openPost(p = {}) {
             (j.from ? " · репост" : "") +
             " — " +
             {
-              done: "Готово",
+              done: "Опубликовано",
               blocked: "Нет оригинала",
               wait: "Ожидает",
               sending: "Отправка",
@@ -462,6 +551,7 @@ function openPost(p = {}) {
   if ($("retry")) click("retry", () => submit("retry"));
   dirty = false;
   preview();
+  $("title").focus();
   window.scrollTo(0, 0);
   icons();
 }
@@ -473,19 +563,16 @@ function preview() {
       m === "ab"
         ? data.labels.a + " и " + data.labels.b
         : data.labels[m[0]] || "Канал";
-  $("networks").innerHTML = nets
-    .map(
-      (k) =>
-        '<button data-net="' +
-        k +
-        '" class="' +
-        (k === n ? "active" : "") +
-        '">' +
-        names[k] +
-        "</button>",
-    )
-    .join("");
-  $("attach").textContent = photo ? "Убрать фото" : "+ Фото";
+  if (!$("networks").children.length)
+    $("networks").innerHTML = nets
+      .map((k) => '<button data-net="' + k + '">' + names[k] + "</button>")
+      .join("");
+  for (const tab of $("networks").children) {
+    const active = tab.dataset.net === n;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-pressed", active);
+  }
+  $("attach").textContent = photo ? "Убрать фото" : "Добавить фото";
   let r;
   try {
     r = render(editor.getJSON(), n, photo);
@@ -497,28 +584,24 @@ function preview() {
   $("count").className = r.size > r.limit ? "error" : "";
   const pic = photo ? '<img src="' + photo + '" alt="Вложение">' : "";
   $("preview").className = n;
+  const at = when(n),
+    valid = Number.isFinite(parse(at));
+  const date = valid
+    ? fmt(parse(at), { day: "numeric", month: "short" }) + " в " + at.slice(-5)
+    : "Выберите время";
+  const avatar = esc(Array.from(label)[0]?.toUpperCase() || "");
   $("preview").innerHTML =
-    '<article><div class="bar"><strong>' +
-    esc(label) +
-    "</strong><small>" +
-    (m ? $("when-" + n).value.slice(-5) : "") +
-    "</small></div>" +
-    (n === "vk" ? "" : pic) +
-    '<div class="message">' +
-    (r.html || "Текст публикации") +
-    "</div>" +
-    (n === "vk" ? pic : "") +
-    "</article>";
+    `<article><div class="author"><span aria-hidden="true">${avatar}</span><div><strong>${esc(label)}</strong><small>${m ? date : "Публикация отключена"}</small></div></div>${n === "vk" ? "" : pic}<div class="message">${r.html || "<small>Здесь появится текст поста</small>"}</div>${n === "vk" ? pic : ""}</article>`;
   $("hint").textContent =
     (!m
-      ? "Сеть отключена. "
+      ? "В этой сети пост не выйдет. "
       : m.includes(">")
-        ? "Репост в " + data.labels[m[2]] + ". "
+        ? "Репост в аккаунт «" + data.labels[m[2]] + "». "
         : m === "ab"
-          ? "Два отдельных оригинала. "
+          ? "В каждом аккаунте выйдет отдельный пост. "
           : "") +
-    (n === "vk"
-      ? "VK получит обычный текст. Ссылки раскроются рядом с подписью."
+    (n === "vk" && m
+      ? "VK покажет текст без выделений и раскроет ссылки."
       : "");
 }
 click("networks", (e) => {
@@ -580,7 +663,8 @@ function close() {
   dirty = false;
   $("home").hidden = false;
   $("compose").hidden = true;
-  refresh();
+  refresh(true);
+  $("new").focus();
 }
 click("back", () => {
   if (!busy && (!dirty || confirm("Отменить несохранённые изменения?")))
@@ -591,21 +675,62 @@ window.onbeforeunload = (e) => {
 };
 async function submit(action) {
   if (busy) {
-    toast("Дождитесь выполнения операции");
+    toast("Дождитесь завершения загрузки");
     return;
   }
   const questions = {
+    draft:
+      current.status === "scheduled"
+        ? "Снять пост с расписания и сохранить в черновиках?"
+        : null,
     now: "Отправить во все выбранные каналы сейчас, без учёта расписания?",
     delete: "Удалить пост из планировщика?",
     retry:
-      "Сначала проверьте каналы. Если API не подтвердил отправку, возможен дубль. Повторить?",
+      "Проверьте каналы. Если пост уже вышел, повторная отправка создаст дубликат. Отправить ещё раз?",
   };
   if (questions[action] && !confirm(questions[action])) return;
   busy = true;
   try {
     const times = Object.fromEntries(
-      nets.filter((n) => mode(n)).map((n) => [n, parse($("when-" + n).value)]),
+      nets.filter((n) => mode(n)).map((n) => [n, parse(when(n))]),
     );
+    if (!["delete", "retry"].includes(action)) {
+      if (!editor.getText().trim()) {
+        throw Error("Напишите текст поста.");
+      }
+      if (!Object.keys(times).length)
+        throw Error("Выберите аккаунт хотя бы в одной сети.");
+      if (action !== "draft")
+        for (const n of Object.keys(times)) {
+          const name = names[n],
+            m = mode(n);
+          if (
+            action === "schedule" &&
+            (!/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(when(n)) ||
+              !(times[n] > Date.now()))
+          )
+            throw Error(
+              name +
+                " — укажите будущую дату и время по Москве в формате ЧЧ:ММ.",
+            );
+          const r = render(editor.getJSON(), n, photo);
+          if (r.size > r.limit)
+            throw Error(
+              name +
+                " — сократите текст. Превышение лимита на " +
+                (r.size - r.limit) +
+                ".",
+            );
+          for (const k of ["a", "b"])
+            if (m.includes(k) && !data.ready[n][k])
+              throw Error(
+                name +
+                  " — для «" +
+                  data.labels[k] +
+                  "» нет настроек. Укажите ID и токен на сервере или выберите другой аккаунт.",
+              );
+        }
+    }
     const at = Math.min(...Object.values(times));
     await api("", {
       id: current.id,
@@ -632,10 +757,17 @@ async function submit(action) {
         delete: "Пост удалён",
         draft: "Черновик сохранён",
         schedule: "Публикация запланирована",
-      }[action] || "Пост в очереди",
+      }[action] || "Пост добавлен в очередь",
     );
   } catch (e) {
-    toast(e.message);
+    $("toast").hidden = true;
+    view(false);
+    $("problem").textContent =
+      e instanceof TypeError
+        ? "Связь с сервером прервалась. Проверьте календарь перед повторной отправкой."
+        : e.message;
+    $("problem").hidden = false;
+    $("problem").focus();
   } finally {
     busy = false;
   }
@@ -643,6 +775,29 @@ async function submit(action) {
 for (let a of ["draft", "schedule", "now", "delete"]) click(a, () => submit(a));
 icons();
 refresh();
+async function updateReport() {
+  const post = current;
+  try {
+    const updated = await api("/" + post.id);
+    if (
+      updated.rev === post.rev ||
+      post !== current ||
+      $("compose").hidden ||
+      busy
+    )
+      return;
+    const y = window.scrollY,
+      reading = $("compose").classList.contains("reading");
+    openPost(updated, network);
+    view(reading);
+    window.scrollTo(0, y);
+  } catch {
+    toast("Не удалось обновить отчёт. Проверьте соединение.");
+  }
+}
 setInterval(() => {
-  if ($("compose").hidden && !document.hidden) refresh();
+  if (document.hidden || busy) return;
+  if ($("compose").hidden) refresh();
+  else if (locked && ["scheduled", "sending"].includes(current.status))
+    updateReport();
 }, 6000);
