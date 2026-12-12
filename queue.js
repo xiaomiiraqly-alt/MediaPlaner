@@ -11,10 +11,22 @@ export function prepare(input, config) {
     throw Error("Неверное изображение");
   let jobs = routes(modes);
   if (!render(doc, "vk").plain.trim()) throw Error("Добавьте текст");
-  const at = action === "now" ? Date.now() : Number(input.at) || null;
-  if (action === "schedule" && (!Number.isSafeInteger(at) || at <= Date.now()))
-    throw Error("Выберите время в будущем");
+  const now = Date.now(),
+    times = {};
   for (let j of jobs) {
+    const at =
+      action === "now"
+        ? now
+        : input.times === undefined
+          ? input.at
+          : input.times?.[j.net];
+    if (
+      action === "schedule" &&
+      (!Number.isSafeInteger(at) || at <= now || at > 253402289999999)
+    )
+      throw Error(j.net.toUpperCase() + " — выберите дату и время в будущем");
+    times[j.net] =
+      Number.isSafeInteger(at) && at > 0 && at <= 253402289999999 ? at : null;
     let { size, limit } = render(doc, j.net, photo);
     if (action !== "draft") {
       if (size > limit)
@@ -31,22 +43,69 @@ export function prepare(input, config) {
     j.target = config[j.net].ids[j.to];
     j.state = "wait";
   }
+  const validTimes = Object.values(times).filter(Boolean);
   return {
     doc,
     modes,
     photo,
-    at,
+    times,
+    at: validTimes.length ? Math.min(...validTimes) : null,
     jobs,
     status: action === "draft" ? "draft" : "scheduled",
   };
 }
-export async function dispatch(p, config, save, send) {
+// Old records have only the shared timestamp.
+const timeOf = (p, j) => p.times?.[j.net] ?? p.at;
+export function nextDue(p) {
+  const waiting = p.jobs.filter((j) => j.state === "wait");
+  return waiting.length ? Math.min(...waiting.map((j) => timeOf(p, j))) : null;
+}
+export function settle(p) {
+  p.status =
+    nextDue(p) !== null
+      ? "scheduled"
+      : p.jobs.every((j) => j.state === "done")
+        ? "done"
+        : "error";
+}
+export function retry(p) {
+  for (const j of p.jobs)
+    if (["error", "blocked"].includes(j.state)) {
+      j.state = "wait";
+      delete j.error;
+    }
+  settle(p);
+}
+export function slots(p) {
+  const groups = new Map();
+  for (const j of p.jobs) {
+    const at = timeOf(p, j);
+    const list = groups.get(at) ?? [];
+    list.push(j);
+    groups.set(at, list);
+  }
+  return Array.from(groups, ([at, jobs]) => ({
+    at,
+    nets: [...new Set(jobs.map((j) => j.net))],
+    status: jobs.some((j) => j.state === "error" || j.state === "blocked")
+      ? "error"
+      : jobs.every((j) => j.state === "done")
+        ? "done"
+        : jobs.some((j) => j.state === "sending")
+          ? "sending"
+          : "scheduled",
+  }));
+}
+export async function dispatch(p, config, save, send, now = Date.now()) {
+  if (p.status !== "scheduled" || nextDue(p) === null || nextDue(p) > now)
+    return;
+
   p.status = "sending";
   save(p);
   await Promise.all(
     [...new Set(p.jobs.map((j) => j.net))].map(async (net) => {
       for (const j of p.jobs.filter((j) => j.net === net)) {
-        if (j.state === "done") continue;
+        if (j.state !== "wait" || timeOf(p, j) > now) continue;
         let parent =
           j.from && p.jobs.find((k) => k.net === net && k.to === j.from);
         if (parent && parent.state !== "done") {
@@ -78,6 +137,6 @@ export async function dispatch(p, config, save, send) {
       }
     }),
   );
-  p.status = p.jobs.every((j) => j.state === "done") ? "done" : "error";
+  settle(p);
   save(p);
 }

@@ -456,3 +456,59 @@ dialog::backdrop {
   padding: 6px;
   color: var(--blue);
 }
+.destination {
+  border-top: 1px solid var(--line);
+  padding: 13px 0;
+}
+.routehead,
+.fields {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+#targets .routehead label {
+  margin: 0;
+  gap: 5px;
+  font-size: 14px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.routehead input {
+  accent-color: var(--blue);
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.fields {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(225px, 1fr);
+}
+.fields select,
+.fields input {
+  width: 100%;
+  font-size: 14px;
+  padding: 8px;
+  min-height: 42px;
+}
+.off input {
+  opacity: 0.55;
+}
+.repost {
+  color: #636b80;
+  margin-left: 2px;
+}
+@media (max-width: 980px) and (min-width: 851px), (max-width: 560px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .fields select,
+  .fields input {
+    font-size: 16px;
+  }
+  #targets .routehead label {
+    font-size: 13px;
+  }
+}

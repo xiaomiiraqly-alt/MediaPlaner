@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { readFileSync, mkdirSync } from "node:fs";
 import { randomUUID, timingSafeEqual, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { prepare, dispatch } from "./queue.js";
+import { prepare, dispatch, slots, nextDue, settle, retry } from "./queue.js";
 import { publish, settings } from "./publish.js";
 import { render } from "./format.js";
 const env = process.env,
@@ -32,11 +32,12 @@ function save(p) {
     at: p.at,
     title: render(p.doc, "vk").plain.slice(0, 100),
     modes: p.modes,
+    slots: p.status === "draft" ? null : slots(p),
   };
   db.prepare("INSERT OR REPLACE INTO posts VALUES(?,?,?,?,?)").run(
     p.id,
     p.status,
-    p.at,
+    p.status === "scheduled" ? nextDue(p) : p.at,
     JSON.stringify(summary),
     JSON.stringify(p),
   );
@@ -45,12 +46,13 @@ for (let { id } of db
   .prepare("SELECT id FROM posts WHERE status='sending'")
   .all()) {
   let p = get(id);
-  p.status = "error";
+
   for (let j of p.jobs)
     if (j.state === "sending") {
       j.state = "error";
       j.error = "Отправка прервана. Проверьте канал";
     }
+  settle(p);
   save(p);
 }
 async function tick() {
@@ -138,12 +140,21 @@ createServer(async (req, res) => {
     let old = id && get(id);
     if (id && (!old || old.rev !== rev))
       throw Error("Статус изменился. Откройте пост заново");
-    if (action === "retry" && old?.status === "error") {
-      old.status = "scheduled";
+    if (
+      action === "retry" &&
+      old &&
+      old.status !== "sending" &&
+      old.jobs.some((j) => j.state === "error")
+    ) {
+      retry(old);
       save(old);
       return answer({ id });
     }
-    if (old && !["draft", "scheduled"].includes(old.status))
+    if (
+      old &&
+      (!["draft", "scheduled"].includes(old.status) ||
+        old.jobs.some((j) => j.state !== "wait"))
+    )
       throw Error("Отправка уже началась");
     if (action === "delete" && old) {
       db.prepare("DELETE FROM posts WHERE id=?").run(id);

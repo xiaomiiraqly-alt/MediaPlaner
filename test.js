@@ -58,6 +58,7 @@ test("selective retry and dependencies", async () => {
   assert.equal(p.status, "error");
   assert.equal(p.jobs.at(-1).state, "blocked");
   assert.equal(calls.length, 5);
+  retry(p);
   await dispatch(p, cfg, () => {}, send);
   assert.equal(p.status, "done");
   assert.deepEqual(calls.slice(5), ["tgb", "tga"]);
@@ -121,3 +122,81 @@ for (const mode of ["a>b", "b>a", "ab"])
       mid: "mid.123",
     });
   });
+import { nextDue, slots, retry, settle } from "./queue.js";
+test("MAX at noon, VK and TG later with native forwards only", async () => {
+  const noon = Date.now() + 3600000,
+    later = noon + 3600000;
+  const p = prepare(
+    {
+      ...input,
+      action: "schedule",
+      times: { max: noon, vk: later, tg: later },
+      modes: { max: "a", vk: "a>b", tg: "b>a" },
+    },
+    cfg,
+  );
+  assert.equal(nextDue(p), noon);
+  assert.equal(slots(p).length, 2);
+  let calls = [];
+  const send = async (p, j, c, id) => {
+    calls.push([j.net, j.to, id]);
+    return j.net + "-" + j.to;
+  };
+  await dispatch(p, cfg, () => {}, send, noon - 1);
+  assert.equal(calls.length, 0);
+  await dispatch(p, cfg, () => {}, send, noon);
+  assert.deepEqual(calls, [["max", "a", undefined]]);
+  assert.equal(nextDue(p), later);
+  let restored = JSON.parse(JSON.stringify(p));
+  await dispatch(restored, cfg, () => {}, send, later);
+  assert.equal(restored.status, "done");
+  assert.equal(calls.length, 5);
+  assert.deepEqual(calls.slice(-2), [
+    ["vk", "b", "vk-a"],
+    ["tg", "a", "tg-b"],
+  ]);
+});
+test("failure is not retried at the next time slot", async () => {
+  const a = Date.now() + 60000,
+    b = a + 60000;
+  const p = prepare(
+    {
+      ...input,
+      action: "schedule",
+      times: { max: a, vk: b },
+      modes: { max: "b>a", vk: "a", tg: "" },
+    },
+    cfg,
+  );
+  let calls = [];
+  const send = async (p, j) => {
+    calls.push(j.net);
+    if (calls.length === 1) throw Error();
+    return 5;
+  };
+  await dispatch(p, cfg, () => {}, send, a);
+  assert.equal(nextDue(p), b);
+  await dispatch(p, cfg, () => {}, send, b);
+  assert.deepEqual(calls, ["max", "vk"]);
+  assert.equal(p.status, "error");
+  retry(p);
+  await dispatch(p, cfg, () => {}, send, b);
+  assert.deepEqual(calls, ["max", "vk", "max", "max"]);
+});
+test("invalid time, disabled networks, legacy posts, interrupted send", () => {
+  let at = Date.now() + 60000;
+  assert.throws(() =>
+    prepare(
+      { ...input, action: "schedule", times: { vk: at, tg: at, max: 0 } },
+      cfg,
+    ),
+  );
+  let p = prepare({ ...input, action: "schedule", at }, cfg);
+  delete p.times;
+  assert.equal(nextDue(p), at);
+  assert.equal(slots(p).length, 1);
+  p.jobs[0].state = "error";
+  settle(p);
+  assert.equal(nextDue(p), at);
+  assert.equal(p.status, "scheduled");
+});

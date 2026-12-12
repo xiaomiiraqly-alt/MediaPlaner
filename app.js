@@ -110,7 +110,9 @@ async function refresh() {
   }
 }
 function draw() {
-  const posts = data.posts;
+  const posts = data.posts.flatMap((p) =>
+    p.slots?.length ? p.slots.map((slot) => ({ ...p, ...slot })) : [p],
+  );
   $("tabs").innerHTML = Object.entries(filters)
     .map(([k, label]) => {
       let total = posts.filter((p) => p.status === k).length;
@@ -173,8 +175,14 @@ function draw() {
           esc(p.title) +
           "</b><span>" +
           nets
-            .filter((n) => p.modes[n])
-            .map(badge)
+            .filter((n) => p.modes[n] && (!p.nets || p.nets.includes(n)))
+            .map(
+              (n) =>
+                badge(n) +
+                (p.modes[n].includes(">")
+                  ? '<span class="repost" title="Репост внутри сети">↻</span>'
+                  : ""),
+            )
             .join(" ") +
           '</span><small class="' +
           p.status +
@@ -182,7 +190,9 @@ function draw() {
           {
             scheduled: "В плане",
             sending: "Отправка",
-            ...Object.fromEntries(Object.entries(filters).slice(1)),
+            draft: "Черновик",
+            done: "Опубликовано",
+            error: "Ошибка",
           }[p.status] +
           "</small></button>",
       )
@@ -336,15 +346,34 @@ for (let [icon, title, mark, cmd] of [
   };
   $("tools").append(b);
 }
+function mode(n) {
+  let k = $(n).value;
+  return (k === "a" || k === "b") && $("re-" + n).checked
+    ? k + ">" + (k === "a" ? "b" : "a")
+    : k;
+}
 function modes() {
-  return Object.fromEntries(nets.map((n) => [n, $(n).value]));
+  return Object.fromEntries(nets.map((n) => [n, mode(n)]));
+}
+function syncRow(n) {
+  const k = $(n).value,
+    possible = k === "a" || k === "b";
+  $("when-" + n).disabled = locked || !k;
+  $("re-" + n).disabled = locked || !possible;
+  $("relabel-" + n).hidden = !possible;
+  $("recipient-" + n).textContent =
+    "Репост в " + data.labels[k === "a" ? "b" : "a"];
+  $("row-" + n).classList.toggle("off", !k);
 }
 function openPost(p = {}) {
   if (!data) return;
   $("toast").hidden = true;
   current = p;
   photo = p.photo || null;
-  locked = !!p.id && !["draft", "scheduled"].includes(p.status);
+  locked =
+    !!p.id &&
+    (!["draft", "scheduled"].includes(p.status) ||
+      p.jobs.some((j) => j.state !== "wait"));
   $("home").hidden = true;
   $("compose").hidden = false;
   $("title").textContent = locked
@@ -355,53 +384,63 @@ function openPost(p = {}) {
   for (let id of ["bulk", "swap", "timing", "tools", "attach"])
     $(id).hidden = locked;
   $("delete").hidden = locked || !p.id;
-  $("date").value = p.at
-    ? stamp(p.at)
-    : stamp(Math.max(Date.now() + 3600000, parse(selected + "T10:00")));
-  let { a, b } = data.labels;
+  const base =
+    p.at || Math.max(Date.now() + 3600000, parse(selected + "T10:00"));
+  const { a, b } = data.labels;
   $("targets").innerHTML = nets
     .map(
-      (n) =>
-        "<label>" +
-        badge(n) +
-        '<select id="' +
-        n +
-        '" ' +
-        (locked ? "disabled" : "") +
-        ">" +
-        Object.entries({
-          "": "Не публиковать",
-          a,
-          b,
-          "a>b": a + " → репост в " + b,
-          "b>a": b + " → репост в " + a,
-          ab: "Оба · два оригинала",
-        })
-          .map(([k, v]) => '<option value="' + k + '">' + esc(v) + "</option>")
-          .join("") +
-        "</select></label>",
+      (n) => `
+   <div class="destination" id="row-${n}">
+   <div class="routehead">${badge(n)}
+   <label id="relabel-${n}"><input type="checkbox" id="re-${n}"><span id="recipient-${n}"></span></label></div>
+   <div class="fields">
+    <select aria-label="Оригинал · ${names[n]}" id="${n}">
+     <option value="a">Оригинал · ${esc(a)}</option>
+     <option value="b">Оригинал · ${esc(b)}</option>
+     <option value="ab">Два оригинала</option>
+     <option value="">Не публиковать</option>
+    </select>
+    <input type="datetime-local" id="when-${n}" aria-label="Дата и время · ${names[n]} (МСК)">
+   </div></div>`,
     )
     .join("");
   for (let n of nets) {
-    $(n).value = p.modes?.[n] ?? "a";
-    $(n).onchange = () => {
+    const m = p.modes?.[n] ?? "a";
+    $(n).value = m.includes(">") ? m[0] : m;
+    $(n).disabled = locked;
+    $("re-" + n).checked = m.includes(">");
+    $("when-" + n).value = stamp(p.times?.[n] || base);
+    syncRow(n);
+    const change = () => {
+      syncRow(n);
       network = n;
       dirty = true;
       preview();
     };
+    $(n).onchange = () => {
+      if (!["a", "b"].includes($(n).value)) $("re-" + n).checked = false;
+      change();
+    };
+    $("re-" + n).onchange = change;
+    $("when-" + n).oninput = change;
   }
   network = nets.find((n) => $(n).value) || "vk";
   editor.setEditable(!locked, false);
   editor.commands.setContent(p.doc || "", { emitUpdate: false });
   $("report").innerHTML = locked
-    ? "<h2>" +
-      fmt(p.at, { dateStyle: "medium", timeStyle: "short" }) +
-      " МСК</h2>" +
+    ? "<h2>Статус отправки · МСК</h2>" +
       p.jobs
         .map(
           (j) =>
             "<p>" +
             badge(j.net) +
+            " " +
+            fmt(p.times?.[j.net] ?? p.at, {
+              day: "numeric",
+              month: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+            }) +
             " " +
             esc(data.labels[j.to]) +
             (j.from ? " · репост" : "") +
@@ -416,7 +455,7 @@ function openPost(p = {}) {
             "</p>",
         )
         .join("") +
-      (p.status === "error"
+      (p.status !== "sending" && p.jobs.some((j) => j.state === "error")
         ? '<button id="retry">Повторить неотправленные</button>'
         : "")
     : "";
@@ -429,8 +468,11 @@ function openPost(p = {}) {
 function preview() {
   if (!data || $("compose").hidden || !$("vk")) return;
   const n = network,
-    m = $(n).value,
-    label = data.labels[m[0]] || "Канал";
+    m = mode(n),
+    label =
+      m === "ab"
+        ? data.labels.a + " и " + data.labels.b
+        : data.labels[m[0]] || "Канал";
   $("networks").innerHTML = nets
     .map(
       (k) =>
@@ -459,7 +501,7 @@ function preview() {
     '<article><div class="bar"><strong>' +
     esc(label) +
     "</strong><small>" +
-    ($("date").value.slice(-5) || "") +
+    (m ? $("when-" + n).value.slice(-5) : "") +
     "</small></div>" +
     (n === "vk" ? "" : pic) +
     '<div class="message">' +
@@ -487,24 +529,19 @@ click("networks", (e) => {
 });
 for (let action of ["both", "single"])
   click(action, () => {
-    for (let n of nets) {
-      let k = $(n).value[0];
-      if (k) $(n).value = action === "single" ? k : k === "a" ? "a>b" : "b>a";
-    }
+    for (let n of nets)
+      if (!$("re-" + n).disabled) $("re-" + n).checked = action === "both";
     dirty = true;
     preview();
   });
 click("swap", () => {
-  for (let n of nets)
-    $(n).value =
-      { a: "b", b: "a", "a>b": "b>a", "b>a": "a>b" }[$(n).value] ?? $(n).value;
+  for (let n of nets) {
+    $(n).value = { a: "b", b: "a" }[$(n).value] ?? $(n).value;
+    syncRow(n);
+  }
   dirty = true;
   preview();
 });
-$("date").oninput = () => {
-  dirty = true;
-  preview();
-};
 click("attach", () => {
   if (photo) {
     photo = null;
@@ -558,7 +595,7 @@ async function submit(action) {
     return;
   }
   const questions = {
-    now: "Отправить сейчас во все выбранные каналы?",
+    now: "Отправить во все выбранные каналы сейчас, без учёта расписания?",
     delete: "Удалить пост из планировщика?",
     retry:
       "Сначала проверьте каналы. Если API не подтвердил отправку, возможен дубль. Повторить?",
@@ -566,7 +603,10 @@ async function submit(action) {
   if (questions[action] && !confirm(questions[action])) return;
   busy = true;
   try {
-    let at = parse($("date").value);
+    const times = Object.fromEntries(
+      nets.filter((n) => mode(n)).map((n) => [n, parse($("when-" + n).value)]),
+    );
+    const at = Math.min(...Object.values(times));
     await api("", {
       id: current.id,
       rev: current.rev,
@@ -574,11 +614,17 @@ async function submit(action) {
       doc: editor.getJSON(),
       modes: modes(),
       photo,
-      at,
+      times,
     });
     filter = action === "draft" ? "draft" : "scheduled";
     selected = day(
-      action === "schedule" ? at : action === "retry" ? current.at : Date.now(),
+      action === "schedule"
+        ? at
+        : action === "retry"
+          ? (current.times?.[
+              current.jobs.find((j) => j.state === "error")?.net
+            ] ?? current.at)
+          : Date.now(),
     );
     close();
     toast(
