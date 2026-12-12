@@ -1,0 +1,9 @@
+.git
+.env*
+node_modules
+data
+public/app.js*
+*.db*
+*.log
+
+backup-*/

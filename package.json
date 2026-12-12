@@ -1,0 +1,17 @@
+{
+  "name": "mediaplaner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild app.js --bundle --minify --outfile=public/app.js",
+    "test": "node --test",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@tiptap/core": "3.35.2",
+    "@tiptap/starter-kit": "3.35.2",
+    "esbuild": "0.28.2",
+    "lucide": "1.91.0"
+  }
+}

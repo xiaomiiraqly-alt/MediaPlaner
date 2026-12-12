@@ -1,0 +1,14 @@
+services:
+  mediaplaner:
+    build: .
+    env_file: .env
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3180:8080"
+    volumes:
+      - posts:/data
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 60s
+volumes:
+  posts:

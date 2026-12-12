@@ -1,0 +1,9 @@
+node_modules/
+.env*
+!.env.example
+data/
+public/app.js*
+*.db*
+*.log
+
+backup-*/
