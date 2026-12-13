@@ -42,13 +42,12 @@ try {
   const p = await browser.newPage({
     locale: "ru-RU",
     timezoneId: "Europe/Moscow",
-    httpCredentials: { username: "admin", password },
   });
   const failures = [];
   p.on("pageerror", (err) => failures.push(err.message));
   p.setDefaultTimeout(4500);
   await p.goto("http://127.0.0.1:" + port);
-  await p.waitForSelector("#days button");
+  await p.waitForSelector("#login");
   await p.evaluate(axe.source + ";void 0");
   const check = async (name) => {
     await p.evaluate(() =>
@@ -87,6 +86,20 @@ try {
       );
     }
   };
+  await widths("login");
+  await check("login");
+  await p.fill("#username", "admin");
+  await p.fill("#password", "wrong");
+  await p.click("#enter");
+  await p.waitForSelector("#loginError");
+  assert.match(await p.innerText("#loginError"), /Неверный/);
+  await p.fill("#password", password);
+  await p.check("#remember");
+  await p.press("#password", "Enter");
+  await p.waitForSelector("#days button");
+  await p.reload();
+  await p.waitForSelector("#days button");
+  await p.evaluate(axe.source + ";void 0");
   await check("empty");
   await p.click("#settings");
   await check("channels");
@@ -95,6 +108,14 @@ try {
   await p.click("#schedule");
   await p.waitForSelector("#problem");
   await p.locator(".tiptap").fill("Контрольный пост");
+  await p.context().clearCookies();
+  await p.click("#draft");
+  await p.waitForSelector("#signin");
+  await p.fill("#password", password);
+  await p.click("#enter");
+  await p.waitForSelector(".tiptap");
+  assert.equal(await p.innerText(".tiptap"), "Контрольный пост");
+  await p.locator(".tiptap").focus();
   await p.keyboard.press("Control+a");
   await p.click('[title="Жирный"]');
   await p.click("[data-net=tg]");
@@ -155,6 +176,14 @@ try {
   await p.waitForSelector("#report p");
   await check("report");
   assert.equal(await p.locator("#report p").count(), 3);
+  await p.click("#logout");
+  await p.waitForSelector("#signin");
+  assert.equal(
+    (await p.request.get("http://127.0.0.1:" + port + "/api")).status(),
+    401,
+  );
+  await p.reload();
+  await p.waitForSelector("#signin");
   assert.deepEqual(failures, []);
   console.log("UI OK");
 } finally {

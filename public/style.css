@@ -996,3 +996,103 @@ dialog section .bar {
     grid-column: 1/-1;
   }
 }
+#signin {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+#login {
+  width: min(100%, 394px);
+  padding: clamp(20px, 5vw, 34px);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--panel);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin-bottom: 28px;
+}
+.brand svg {
+  color: var(--accent);
+  width: 25px;
+  height: 25px;
+}
+#login h1 {
+  font-size: 24px;
+  margin-bottom: 24px;
+}
+#login label {
+  display: block;
+  font-size: 14px;
+  font-weight: 550;
+  margin: 16px 0 6px;
+}
+#login input:not([type="checkbox"]),
+#enter {
+  width: 100%;
+  font-size: 16px;
+  min-height: 46px;
+}
+#login .remember {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  min-height: 40px;
+  font-weight: 450;
+  margin: 12px 0;
+}
+#remember {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+}
+.passbox {
+  position: relative;
+}
+#password {
+  padding-right: 50px;
+}
+#reveal {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  min-height: 42px;
+  border: none;
+  color: var(--dim);
+}
+#loginError {
+  color: var(--red);
+  margin: 12px 0;
+  font-size: 14px;
+}
+#enter:disabled {
+  opacity: 0.75;
+  cursor: wait;
+}
+@media (max-width: 470px) {
+  #logout,
+  #settings {
+    font-size: 13px;
+    padding: 6px;
+  }
+  header strong {
+    font-size: 16px;
+    gap: 4px;
+  }
+  header .bar {
+    gap: 3px;
+  }
+  #logout svg,
+  #settings svg {
+    display: none;
+  }
+}

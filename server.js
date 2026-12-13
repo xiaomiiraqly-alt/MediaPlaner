@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { readFileSync, mkdirSync } from "node:fs";
-import { randomUUID, timingSafeEqual, createHash } from "node:crypto";
+import { authentication } from "./auth.js";
+import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { prepare, dispatch, slots, nextDue, settle, retry } from "./queue.js";
 import { publish, settings } from "./publish.js";
@@ -9,10 +10,6 @@ const env = process.env,
   config = settings(env);
 if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 16)
   throw Error("Задайте ADMIN_PASSWORD от 16 символов");
-const hash = (s) => createHash("sha256").update(s).digest();
-const auth = hash(
-  "Basic " + Buffer.from("admin:" + env.ADMIN_PASSWORD).toString("base64"),
-);
 const dir = env.DATA_DIR || "data";
 mkdirSync(dir, { recursive: true });
 const db = new DatabaseSync(dir + "/media.db");
@@ -82,23 +79,25 @@ const labels = { a: env.NAME_A || "Аккаунт 1", b: env.NAME_B || "Акка
 const ready = Object.fromEntries(
   Object.entries(config).map(([n, c]) => [n, c.ready]),
 );
+const handleAuth = authentication(db, env);
 const server = createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
   );
   res.setHeader("X-Content-Type-Options", "nosniff");
-  if (!timingSafeEqual(hash(req.headers.authorization || ""), auth)) {
-    res.writeHead(401, { "WWW-Authenticate": 'Basic realm="MediaPlaner"' });
-    return res.end();
-  }
   const answer = (x) => {
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify(x));
   };
   let path = req.url;
   try {
+    if (
+      !(req.method === "GET" && Object.hasOwn(files, path)) &&
+      (await handleAuth(req, res, answer))
+    )
+      return;
     if (req.method === "GET") {
       if (Object.hasOwn(files, path)) {
         if (files[path] === "font/woff2")
@@ -143,6 +142,7 @@ const server = createServer(async (req, res) => {
       if ((length += b.length) > 9000000) throw Error("Файл слишком большой");
       chunks.push(b);
     }
+    if (await handleAuth(req, res, answer)) return;
     let input = JSON.parse(Buffer.concat(chunks)),
       { id, rev, action } = input;
     let old = id && get(id);

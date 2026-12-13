@@ -3,6 +3,9 @@ import StarterKit from "@tiptap/starter-kit";
 import {
   createIcons,
   Layers,
+  Eye,
+  EyeOff,
+  LogOut,
   ChevronDown,
   Trash2,
   ArrowRight,
@@ -31,6 +34,9 @@ const icons = () =>
   createIcons({
     icons: {
       Layers,
+      Eye,
+      EyeOff,
+      LogOut,
       ChevronDown,
       Trash2,
       ArrowRight,
@@ -76,6 +82,7 @@ let data,
   busy = false,
   timer;
 function toast(s) {
+  if (!$("signin").hidden) return;
   $("toast").textContent = s;
   $("toast").hidden = false;
   clearTimeout(timer);
@@ -92,6 +99,8 @@ async function api(path = "", payload) {
         }
       : {},
   );
+  if (res.status === 401)
+    showLogin("Сеанс завершён. Войдите снова, чтобы продолжить.");
   let r = await res
     .json()
     .catch(() => ({ error: "Проверьте подключение и вход" }));
@@ -774,7 +783,131 @@ async function submit(action) {
 }
 for (let a of ["draft", "schedule", "now", "delete"]) click(a, () => submit(a));
 icons();
-refresh();
+const accounts =
+  typeof BroadcastChannel === "function"
+    ? new BroadcastChannel("mp-session")
+    : null;
+function message(text) {
+  $("loginError").textContent = text;
+  $("loginError").hidden = !text;
+}
+function showLogin(note = "") {
+  if ($("info").open) $("info").close();
+  $("workspace").hidden = true;
+  $("signin").hidden = false;
+  $("toast").hidden = true;
+  message(note);
+  $("password").value = "";
+  reveal(false);
+  $($("username").value ? "password" : "username").focus();
+}
+function reveal(visible) {
+  $("password").type = visible ? "text" : "password";
+  $("reveal").setAttribute(
+    "aria-label",
+    visible ? "Скрыть пароль" : "Показать пароль",
+  );
+  $("reveal").innerHTML =
+    '<i data-lucide="' + (visible ? "eye-off" : "eye") + '"></i>';
+  icons();
+}
+click("reveal", () => reveal($("password").type === "password"));
+async function session(initial = false) {
+  try {
+    const response = await fetch("/auth/session", { cache: "no-store" });
+    if (response.status === 401) {
+      if (initial || $("signin").hidden)
+        showLogin(initial ? "" : "Сеанс завершён. Войдите снова.");
+      return false;
+    }
+    if (!response.ok) throw Error();
+    const { username } = await response.json();
+    $("username").value = username;
+    $("logout").title = "Выйти из аккаунта " + username;
+    if ($("workspace").hidden) {
+      $("signin").hidden = true;
+      $("workspace").hidden = false;
+      await refresh(true);
+      if (!$("compose").hidden) {
+        $("problem").hidden = true;
+        toast("Вход выполнен. Проверьте изменения перед сохранением.");
+      }
+    }
+    return true;
+  } catch {
+    if (initial) showLogin("Нет связи с сервером. Попробуйте войти ещё раз.");
+    return false;
+  }
+}
+const authPost = (method, body = {}) =>
+  fetch("/auth/" + method, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Planner": "1" },
+    body: JSON.stringify(body),
+  });
+$("login").onsubmit = async (e) => {
+  e.preventDefault();
+  if ($("enter").disabled) return;
+  if (!window.isSecureContext) {
+    message("Откройте планировщик через HTTPS.");
+    return;
+  }
+  $("enter").disabled = true;
+  $("enter").textContent = "Вход…";
+  message("");
+  try {
+    const result = await authPost("login", {
+      username: $("username").value,
+      password: $("password").value,
+      remember: $("remember").checked,
+    });
+    if (!result.ok) {
+      message((await result.json()).error || "Не удалось войти.");
+      $("password").select();
+      return;
+    }
+    $("password").value = "";
+    reveal(false);
+    if (!(await session()))
+      message(
+        "Не удалось сохранить сеанс. Проверьте подключение и разрешите cookie для этого сайта.",
+      );
+  } catch {
+    message("Нет связи с сервером. Повторите попытку.");
+  } finally {
+    $("enter").disabled = false;
+    $("enter").textContent = "Войти";
+  }
+};
+function clearScreen() {
+  dirty = false;
+  $("workspace").hidden = true;
+  location.replace("/");
+}
+if (accounts)
+  accounts.onmessage = () => {
+    if ($("signin").hidden) clearScreen();
+  };
+click("logout", async () => {
+  if (busy || (dirty && !confirm("Выйти без сохранения изменений?"))) return;
+  $("logout").disabled = true;
+  try {
+    const r = await authPost("logout");
+    if (!r.ok) throw Error();
+    accounts?.postMessage("logout");
+    clearScreen();
+  } catch {
+    toast("Не удалось завершить сеанс. Повторите выход.");
+    $("logout").disabled = false;
+  }
+});
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) session();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && $("signin").hidden) session();
+});
+session(true);
 async function updateReport() {
   const post = current;
   try {
@@ -796,8 +929,9 @@ async function updateReport() {
   }
 }
 setInterval(() => {
-  if (document.hidden || busy) return;
+  if (document.hidden || busy || $("workspace").hidden) return;
   if ($("compose").hidden) refresh();
   else if (locked && ["scheduled", "sending"].includes(current.status))
     updateReport();
+  else session();
 }, 6000);
