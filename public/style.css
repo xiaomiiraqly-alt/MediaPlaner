@@ -1096,3 +1096,44 @@ dialog section .bar {
     display: none;
   }
 }
+#switchAuth {
+  width: 100%;
+  color: var(--accent);
+  border-color: transparent;
+  margin-top: 10px;
+}
+#accountFields input:not([type="checkbox"]),
+#newCode {
+  width: 100%;
+  margin: 4px 0 8px;
+  font-size: 16px;
+}
+#personal label,
+#generated label {
+  display: block;
+  margin-top: 10px;
+  font-size: 14px;
+}
+#personal section,
+#invitePanel {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+#personal small {
+  display: block;
+}
+#configError {
+  color: var(--red);
+  margin-top: 10px;
+}
+#identity {
+  margin: 8px 0 14px;
+  overflow-wrap: anywhere;
+}
+#invitePanel {
+  margin-bottom: 16px;
+}
+#info {
+  max-height: 90dvh;
+  overflow-y: auto;
+}

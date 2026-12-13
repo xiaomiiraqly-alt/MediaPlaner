@@ -200,3 +200,46 @@ test("invalid time, disabled networks, legacy posts, interrupted send", () => {
   assert.equal(nextDue(p), at);
   assert.equal(p.status, "scheduled");
 });
+
+test("Photo delivery uses each network's upload and attachment format", async () => {
+  const p = { doc, photo: "data:image/jpeg;base64,/9j/2Q==" };
+  const sent = [];
+  async function request(url, { body, headers }) {
+    sent.push(url);
+    if (url.endsWith("sendPhoto")) {
+      assert.equal(body.get("chat_id"), cfg.tg.ids.a);
+      assert.equal(body.get("photo").type, "image/jpeg");
+      assert.equal(body.get("parse_mode"), "HTML");
+      return Response.json({ result: { message_id: 111 } });
+    }
+    if (url.includes("uploads?type=image")) {
+      assert.equal(headers.Authorization, cfg.max.token);
+      return Response.json({ url: "https://upload.test/max" });
+    }
+    if (url === "https://upload.test/max") {
+      assert.ok(body.get("data"));
+      return Response.json({ photos: { one: { token: "photo" } } });
+    }
+    if (url.includes("/messages?")) {
+      const m = JSON.parse(body);
+      assert.equal(m.attachments[0].payload.photos.one.token, "photo");
+      return Response.json({ message: { body: { mid: "mid.1" } } });
+    }
+    if (url.endsWith("photos.getWallUploadServer"))
+      return Response.json({
+        response: { upload_url: "https://upload.test/vk" },
+      });
+    if (url === "https://upload.test/vk") {
+      assert.ok(body.get("photo"));
+      return Response.json({ photo: "[]", server: 3, hash: "hash" });
+    }
+    if (url.endsWith("photos.saveWallPhoto"))
+      return Response.json({ response: [{ owner_id: -11, id: 1 }] });
+    assert.ok(url.endsWith("wall.post"));
+    assert.equal(body.get("attachments"), "photo-11_1");
+    return Response.json({ response: { post_id: 9 } });
+  }
+  for (const net of nets)
+    assert.ok(await publish(p, { net, to: "a" }, cfg[net], null, request));
+  assert.equal(sent.length, 8);
+});

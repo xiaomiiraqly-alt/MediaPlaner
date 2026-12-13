@@ -88,16 +88,24 @@ function toast(s) {
   clearTimeout(timer);
   timer = setTimeout(() => ($("toast").hidden = true), 4800);
 }
+let userId,
+  userLabel,
+  policy = "closed",
+  registering = false;
 async function api(path = "", payload) {
   let res = await fetch(
     "/api" + path,
     payload
       ? {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-Planner": "1" },
+          headers: {
+            "Content-Type": "application/json",
+            "X-Planner": "1",
+            "X-Account": userId || "",
+          },
           body: JSON.stringify(payload),
         }
-      : {},
+      : { headers: { "X-Account": userId } },
   );
   if (res.status === 401)
     showLogin("Сеанс завершён. Войдите снова, чтобы продолжить.");
@@ -272,6 +280,97 @@ for (let [id, x] of [
       : day(Date.now());
     draw();
   });
+function channelError(e) {
+  $("configError").hidden = false;
+  $("configError").textContent = e.message;
+}
+click("makeInvite", async () => {
+  try {
+    const response = await authPost("invite");
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error);
+    $("newCode").value = result.code;
+    $("generated").hidden = false;
+    $("newCode").select();
+  } catch (e) {
+    channelError(e);
+  }
+});
+click("copyInvite", async () => {
+  $("newCode").select();
+  try {
+    await navigator.clipboard.writeText($("newCode").value);
+    $("copyInvite").textContent = "Код скопирован";
+  } catch {
+    channelError(Error("Скопируйте выделенный код вручную."));
+  }
+});
+function personalFields() {
+  const field = (key, label, value = "", type = "text", placeholder = "") =>
+    `<label>${esc(label)}<input type="${type}" autocomplete="off" spellcheck="false" id="ch-${key}" value="${esc(value)}" placeholder="${esc(placeholder)}"></label>`;
+  return (
+    "<p>Подключите свои каналы. Используйте только те токены, которые разрешено передавать этому серверу. Права проверяются при отправке.</p>" +
+    field("NAME_A", "Первый аккаунт", data.labels.a) +
+    field("NAME_B", "Второй аккаунт", data.labels.b) +
+    nets
+      .map((n) => {
+        const k = n.toUpperCase(),
+          ids = data.ids[n];
+        return (
+          "<section>" +
+          badge(n) +
+          field(
+            k + "_TOKEN",
+            "Токен",
+            "",
+            "password",
+            data.connected[n]
+              ? "Сохранён. Оставьте пустым для сохранения"
+              : "Введите токен",
+          ) +
+          field(k + "_A", "ID первого аккаунта", ids.a || "") +
+          field(k + "_B", "ID второго аккаунта", ids.b || "") +
+          "<small>" +
+          {
+            vk: "Числовой ID сообщества без минуса. Нужен токен пользователя.",
+            tg: "ID канала вида −100… или @username. Боту нужны права публикации.",
+            max: "Отрицательный ID канала. Боту нужны права публикации.",
+          }[n] +
+          "</small>" +
+          (data.connected[n]
+            ? '<label><input type="checkbox" id="ch-' +
+              k +
+              '_CLEAR"> Отключить сеть и удалить токен</label>'
+            : "") +
+          "</section>"
+        );
+      })
+      .join("")
+  );
+}
+$("info").addEventListener("close", () => {
+  $("accountFields").replaceChildren();
+  $("newCode").value = "";
+});
+click("saveChannels", async () => {
+  const fields = Object.fromEntries(
+    [...$("accountFields").querySelectorAll("input")].map((el) => [
+      el.id.slice(3),
+      el.type === "checkbox" ? el.checked : el.value,
+    ]),
+  );
+  $("saveChannels").disabled = true;
+  try {
+    await api("/channels", fields);
+    await refresh(true);
+    $("info").close();
+    toast("Настройки сохранены. Для проверки прав используйте тестовый канал.");
+  } catch (e) {
+    channelError(e);
+  } finally {
+    $("saveChannels").disabled = false;
+  }
+});
 click("settings", () => {
   if (!data)
     return toast(
@@ -295,6 +394,16 @@ click("settings", () => {
         "</section>",
     )
     .join("");
+  const owner = userId === "owner";
+  $("identity").textContent = "Вы вошли как " + userLabel;
+  $("invitePanel").hidden = !owner || policy !== "invite";
+  $("generated").hidden = true;
+  $("configError").hidden = true;
+  $("copyInvite").textContent = "Скопировать код";
+  $("connections").hidden = !owner;
+  $("ownerNote").hidden = !owner;
+  $("personal").hidden = owner;
+  if (!owner) $("accountFields").innerHTML = personalFields();
   $("info").showModal();
 });
 click("new", () => openPost());
@@ -736,7 +845,7 @@ async function submit(action) {
                 name +
                   " — для «" +
                   data.labels[k] +
-                  "» нет настроек. Укажите ID и токен на сервере или выберите другой аккаунт.",
+                  "» нет настроек. Проверьте раздел «Каналы» или выберите другой аккаунт.",
               );
         }
     }
@@ -791,7 +900,35 @@ function message(text) {
   $("loginError").textContent = text;
   $("loginError").hidden = !text;
 }
+function authView(signup) {
+  registering = signup;
+  $("authTitle").textContent = signup ? "Регистрация" : "Вход в планировщик";
+  $("switchAuth").textContent = signup
+    ? "Войти в свой аккаунт"
+    : "Создать аккаунт";
+  $("switchAuth").hidden = policy === "closed";
+  $("inviteBox").hidden = !signup || policy !== "invite";
+  $("invite").required = !$("inviteBox").hidden;
+  $("password").autocomplete = signup ? "new-password" : "current-password";
+  $("rules").hidden = !signup;
+  $("enter").textContent = signup ? "Создать аккаунт" : "Войти";
+  $("password").value = "";
+  message("");
+}
+click("switchAuth", () => {
+  authView(!registering);
+  reveal(false);
+});
 function showLogin(note = "") {
+  authView(false);
+  fetch("/auth/policy")
+    .then((r) => r.json())
+    .then((x) => {
+      policy = x.mode;
+      $("switchAuth").hidden = policy === "closed";
+    })
+    .catch(() => {});
+
   if ($("info").open) $("info").close();
   $("workspace").hidden = true;
   $("signin").hidden = false;
@@ -821,7 +958,14 @@ async function session(initial = false) {
       return false;
     }
     if (!response.ok) throw Error();
-    const { username } = await response.json();
+    const { username, owner, mode } = await response.json();
+    if (userId && owner !== userId) {
+      clearScreen();
+      return true;
+    }
+    userId = owner;
+    userLabel = username;
+    policy = mode;
     $("username").value = username;
     $("logout").title = "Выйти из аккаунта " + username;
     if ($("workspace").hidden) {
@@ -842,7 +986,11 @@ async function session(initial = false) {
 const authPost = (method, body = {}) =>
   fetch("/auth/" + method, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Planner": "1" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-Planner": "1",
+      "X-Account": userId || "",
+    },
     body: JSON.stringify(body),
   });
 $("login").onsubmit = async (e) => {
@@ -853,10 +1001,12 @@ $("login").onsubmit = async (e) => {
     return;
   }
   $("enter").disabled = true;
-  $("enter").textContent = "Вход…";
+  $("switchAuth").disabled = true;
+  $("enter").textContent = registering ? "Регистрация…" : "Вход…";
   message("");
   try {
-    const result = await authPost("login", {
+    const result = await authPost(registering ? "register" : "login", {
+      invite: $("invite").value,
       username: $("username").value,
       password: $("password").value,
       remember: $("remember").checked,
@@ -868,6 +1018,8 @@ $("login").onsubmit = async (e) => {
     }
     $("password").value = "";
     reveal(false);
+    $("invite").value = "";
+    accounts?.postMessage("login");
     if (!(await session()))
       message(
         "Не удалось сохранить сеанс. Проверьте подключение и разрешите cookie для этого сайта.",
@@ -876,7 +1028,8 @@ $("login").onsubmit = async (e) => {
     message("Нет связи с сервером. Повторите попытку.");
   } finally {
     $("enter").disabled = false;
-    $("enter").textContent = "Войти";
+    $("switchAuth").disabled = false;
+    $("enter").textContent = registering ? "Создать аккаунт" : "Войти";
   }
 };
 function clearScreen() {

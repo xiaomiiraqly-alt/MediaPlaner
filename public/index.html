@@ -11,7 +11,13 @@
     <main id="signin" hidden>
       <form id="login" method="post" action="/auth/login">
         <div class="brand"><i data-lucide="layers"></i>MediaPlaner</div>
-        <h1>Вход в планировщик</h1>
+        <h1 id="authTitle">Вход в планировщик</h1>
+        <div id="inviteBox" hidden>
+          <label for="invite">Одноразовый код приглашения</label
+          ><input id="invite" autocomplete="off" spellcheck="false" /><small
+            >Запросите код у владельца планировщика.</small
+          >
+        </div>
         <label for="username">Логин</label>
         <input
           id="username"
@@ -33,12 +39,16 @@
             <i data-lucide="eye"></i>
           </button>
         </div>
+        <small id="rules" hidden
+          >Логин от 3 до 40 символов. Пароль от 16 до 256 символов.</small
+        >
         <label class="remember"
           ><input id="remember" type="checkbox" />Запомнить меня на 30
           дней</label
         >
         <p id="loginError" role="alert" hidden></p>
-        <button class="primary" id="enter" type="submit">Войти</button>
+        <button class="primary" id="enter" type="submit">Войти</button
+        ><button type="button" id="switchAuth" hidden>Создать аккаунт</button>
       </form>
     </main>
     <div id="workspace" hidden>
@@ -165,8 +175,30 @@
             <div class="grow"></div>
             <button>Закрыть</button>
           </div>
+          <p id="identity"></p>
           <div id="connections"></div>
-          <p>
+          <section id="invitePanel" hidden>
+            <button id="makeInvite" type="button">
+              Пригласить пользователя
+            </button>
+            <div id="generated" hidden>
+              <label for="newCode">Код на 24 часа для одного пользователя</label
+              ><input id="newCode" readonly /><button
+                type="button"
+                id="copyInvite"
+              >
+                Скопировать код
+              </button>
+            </div>
+          </section>
+          <div id="personal" hidden>
+            <div id="accountFields"></div>
+            <button class="primary" id="saveChannels" type="button">
+              Сохранить каналы
+            </button>
+          </div>
+          <p id="configError" role="alert" hidden></p>
+          <p id="ownerNote">
             Названия каналов, их ID и токены задаются в файле .env на сервере.
             Права на публикацию проверяются при отправке.
           </p>

@@ -176,6 +176,12 @@ try {
   await p.waitForSelector("#report p");
   await check("report");
   assert.equal(await p.locator("#report p").count(), 3);
+  await p.click("#settings");
+  await p.click("#makeInvite");
+  await p.waitForSelector("#newCode");
+  const code = await p.inputValue("#newCode");
+  assert.ok(code.length >= 32);
+  await p.keyboard.press("Escape");
   await p.click("#logout");
   await p.waitForSelector("#signin");
   assert.equal(
@@ -184,6 +190,35 @@ try {
   );
   await p.reload();
   await p.waitForSelector("#signin");
+  await p.evaluate(axe.source + ";void 0");
+  await p.click("#switchAuth");
+  await check("registration");
+  await p.fill("#username", "writer");
+  await p.fill("#password", randomUUID());
+  await p.fill("#invite", code);
+  await p.click("#enter");
+  await p.waitForSelector(".empty", { timeout: 12000 });
+  await p.click("#settings");
+  await p.waitForSelector("#personal");
+  assert.equal(await p.isVisible("#makeInvite"), false);
+  await p.setViewportSize({ width: 360, height: 800 });
+  await check("personal channels");
+  await p.fill("#ch-NAME_A", "Город");
+  await p.fill("#ch-VK_A", "12345");
+  await p.fill("#ch-VK_TOKEN", "dummy_test_token_123");
+  await p.click("#saveChannels");
+  await p.waitForSelector("#info", { state: "hidden" });
+  await p.click("#settings");
+  assert.equal(await p.inputValue("#ch-VK_TOKEN"), "");
+  assert.equal(await p.inputValue("#ch-VK_A"), "12345");
+  await p.keyboard.press("Escape");
+  await p.click("#new");
+  await p.locator(".tiptap").fill("Пост второго пользователя");
+  await p.selectOption("#max", "");
+  await p.selectOption("#tg", "");
+  await p.click("#now");
+  await p.locator(".row .done").waitFor({ timeout: 12000 });
+  assert.equal(await p.locator(".row").count(), 1);
   assert.deepEqual(failures, []);
   console.log("UI OK");
 } finally {

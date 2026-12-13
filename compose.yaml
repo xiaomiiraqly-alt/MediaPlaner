@@ -3,6 +3,9 @@ services:
     build: .
     env_file: .env
     restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    pids_limit: 128
     ports:
       - "127.0.0.1:3180:8080"
     volumes:

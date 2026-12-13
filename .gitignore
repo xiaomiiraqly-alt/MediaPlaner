@@ -9,3 +9,4 @@ public/app.js*
 backup-*/
 public/*.woff2
 public/inter-license.txt
+*.key

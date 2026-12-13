@@ -118,7 +118,7 @@ export async function dispatch(p, config, save, send, now = Date.now()) {
         try {
           let c = config[net];
           if (
-            !c.ready[j.to] ||
+            !c?.ready[j.to] ||
             c.ids[j.to] !== j.target ||
             (parent && parent.target !== c.ids[j.from])
           )
