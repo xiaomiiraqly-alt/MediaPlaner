@@ -10,3 +10,10 @@ backup-*/
 public/*.woff2
 public/inter-license.txt
 *.key
+
+# Local Ruflo state
+/.ruflo/
+/.claude-flow/
+/.swarm/
+/.agentdb/
+/memory/

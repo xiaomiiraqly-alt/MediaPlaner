@@ -1,0 +1,4 @@
+[mcp_servers.ruflo]
+command = "node"
+args = ["tools/ruflo/node_modules/ruflo/bin/ruflo.js", "mcp", "start", "--transport", "stdio"]
+startup_timeout_sec = 30

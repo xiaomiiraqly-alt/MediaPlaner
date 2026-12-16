@@ -1,0 +1,7 @@
+{
+  "name": "mediaplaner-ruflo",
+  "private": true,
+  "dependencies": {
+    "ruflo": "3.88.0"
+  }
+}
