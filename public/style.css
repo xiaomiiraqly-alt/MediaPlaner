@@ -12,18 +12,18 @@
   unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
 :root {
-  --ink: #172239;
-  --dim: #55637b;
-  --line: #dce2ed;
-  --edge: #b5bfd1;
-  --page: #f5f7fb;
-  --paper: #fff;
-  --accent: #4339bf;
-  --wash: #efefff;
+  --ink: #1b2521;
+  --dim: #485750;
+  --line: #c7d1cb;
+  --edge: #abb9b2;
+  --page: #e3e9e5;
+  --paper: #e3e9e5;
+  --accent: #96320c;
+  --wash: #fbe3d5;
   --red: #af2533;
   --ok: #116746;
-  --r: 9px;
-  --panel: 15px;
+  --r: 16px;
+  --panel: 27px;
   --gap: 20px;
   --target: 42px;
   --shadow: 0 10px 32px #1a284321;
@@ -45,7 +45,7 @@
   display: none !important;
 }
 ::selection {
-  background: #d6d3ff;
+  background: #ffb697;
   color: var(--ink);
 }
 body,
@@ -1136,4 +1136,580 @@ dialog section .bar {
 #info {
   max-height: 90dvh;
   overflow-y: auto;
+}
+
+/* Soft surfaces and tactile controls */
+:root {
+  --lift:
+    -7px -7px 15px #ffffffd6, 8px 10px 18px #84958c66, inset 1px 1px 2px #fff9;
+  --key: -3px -3px 7px #fff, 3px 4px 8px #82938a66;
+  --well: inset 3px 4px 8px #81918859, inset -4px -4px 7px #fff;
+  --orange: linear-gradient(135deg, #ff9368, #ff6b38 70%, #ff814b);
+}
+header {
+  border: 0;
+}
+header .bar {
+  height: 82px;
+  gap: 16px;
+}
+header strong svg,
+.brand svg {
+  color: #e05019;
+}
+main.wrap {
+  padding-top: 16px;
+}
+button,
+summary {
+  border-color: transparent;
+  border-radius: 24px;
+}
+button:not(nav button, .row, #tools button, details button, #attach, #reveal) {
+  box-shadow: var(--key);
+}
+button:enabled:active,
+#tools .pressed {
+  box-shadow: var(--well) !important;
+}
+input:not([type="checkbox"], [type="date"]),
+select,
+.date {
+  box-shadow: var(--well);
+  background: var(--page);
+  border-color: transparent;
+}
+#reveal {
+  background: transparent;
+}
+.primary,
+.primary:enabled:hover,
+#days button.chosen {
+  background: var(--orange);
+  color: #301508;
+  border-color: transparent;
+  font-weight: 650;
+}
+.primary:enabled:hover {
+  filter: brightness(1.06);
+}
+#new {
+  padding-inline: 20px;
+}
+#login,
+dialog,
+.panel,
+#report:not(:empty),
+.overview,
+.planner,
+.empty,
+.row {
+  box-shadow: var(--lift);
+  border: 0;
+  border-radius: var(--panel);
+}
+#login {
+  border-radius: 34px;
+}
+#login .brand {
+  margin-bottom: 22px;
+}
+#login input:not([type="checkbox"]) {
+  border-radius: 22px;
+}
+#login #switchAuth {
+  box-shadow: none;
+}
+.dashboard {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.86fr) minmax(0, 1.6fr);
+  gap: 30px;
+}
+.planner,
+.overview {
+  padding: 24px;
+  min-width: 0;
+}
+.overview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 18px 12px;
+}
+.dial {
+  grid-row: 1/3;
+  position: relative;
+  border-radius: 50%;
+  aspect-ratio: 1;
+  width: 100%;
+  max-width: 192px;
+  margin: auto;
+  box-shadow: var(--lift);
+}
+.dial svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.local {
+  display: grid;
+  justify-items: center;
+  line-height: 1.16;
+  font-size: 17px;
+  letter-spacing: -0.03em;
+  font-weight: 520;
+}
+.local strong {
+  font-size: clamp(32px, 3.3vw, 44px);
+  font-weight: 550;
+  letter-spacing: -0.055em;
+}
+.local small {
+  font-size: 12px;
+  letter-spacing: 0;
+  margin-top: 3px;
+}
+.art {
+  margin: auto;
+  position: relative;
+  width: 100px;
+  aspect-ratio: 1;
+  border-radius: 26%;
+  background: radial-gradient(ellipse at 28% 18%, #52615a, #1a2721 77%);
+  box-shadow:
+    var(--key),
+    inset 1px 2px 4px #ffffff42;
+  overflow: hidden;
+}
+.art i,
+.art i:before,
+.art i:after {
+  position: absolute;
+  display: block;
+  content: "";
+  border-radius: 50% 45% 60% 47%;
+}
+.art i {
+  inset: 24% 14% 19% 13%;
+  background: linear-gradient(135deg, #ffae80, #ff5623);
+  transform: rotate(-16deg);
+  box-shadow: 0 0 21px #ff773940;
+}
+.art i:before {
+  inset: -21% 30% 13% 12%;
+  background: linear-gradient(160deg, #ffb994, #ff865800 76%);
+}
+.art i:after {
+  inset: 16% -6% 5% 34%;
+  background: linear-gradient(-39deg, #ff6935, #ff814200 80%);
+}
+.art:after {
+  content: "";
+  position: absolute;
+  right: 11%;
+  top: 10%;
+  width: 7%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ff6b30;
+  box-shadow: 0 0 0 3px #fff;
+}
+.upcoming {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  box-shadow: var(--well);
+  border-radius: 30px;
+  min-height: 46px;
+  padding: 10px 16px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.upcoming b {
+  color: var(--ink);
+  font-weight: 600;
+  text-align: right;
+}
+#tabs,
+#networks,
+#views {
+  gap: 4px;
+  background: var(--page);
+  border: 0;
+  box-shadow: var(--well);
+  border-radius: 26px;
+  padding: 6px;
+}
+#tabs {
+  margin: 18px 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+#tabs button,
+#networks button,
+#views button {
+  border: 0;
+  border-radius: 20px;
+  min-height: 36px;
+  padding: 7px 10px;
+  flex: auto;
+}
+#tabs .active,
+#networks .active,
+#views [aria-pressed="true"] {
+  background: var(--page);
+  color: var(--ink);
+  box-shadow: var(--key);
+  font-weight: 660;
+}
+#days {
+  margin: 16px 0 0;
+  gap: 12px;
+}
+#days button {
+  align-items: center;
+  padding: 10px 0 5px;
+  border-radius: 32px;
+  border: 0;
+  gap: 1px;
+}
+#days .today b {
+  color: var(--accent);
+}
+#days span,
+#days span:not(:empty) {
+  position: static;
+  padding: 0;
+  height: 17px;
+  line-height: 17px;
+  font-size: 11px;
+}
+#days span:not(:empty) {
+  background: var(--ink);
+  color: white;
+  border-radius: 20px;
+}
+#dayhead {
+  margin: 32px 4px 18px;
+}
+#list {
+  border: 0;
+  display: grid;
+  gap: 18px;
+}
+#list .row {
+  border-radius: 23px;
+  background: var(--page);
+  border: 0;
+}
+#list .row:hover {
+  background: #edf2ef;
+  color: var(--ink);
+}
+.empty {
+  padding: 36px 10px;
+}
+#tools .pressed {
+  background: var(--page);
+}
+#routes {
+  margin: 28px 0 16px;
+}
+#routes > .bar {
+  padding-bottom: 12px;
+}
+.repeat {
+  min-height: 42px;
+  gap: 11px;
+}
+.repeat input,
+#remember {
+  appearance: none;
+  width: 40px;
+  height: 23px;
+  box-shadow: var(--well);
+  background: var(--page);
+  border-radius: 20px;
+  padding: 3px;
+  border: none;
+}
+.repeat input:checked,
+#remember:checked {
+  background: var(--orange);
+  box-shadow: inset 2px 2px 5px #8a280754;
+}
+.repeat input:before,
+#remember:before {
+  content: "";
+  display: block;
+  width: 17px;
+  height: 17px;
+  background: #f5f9f6;
+  border-radius: 50%;
+  box-shadow: 1px 2px 5px #25362d77;
+}
+.repeat input:checked:before,
+#remember:checked:before {
+  transform: translateX(17px);
+}
+#remember {
+  flex: none;
+}
+#preview {
+  box-shadow: var(--well);
+}
+#login input:focus-visible,
+select:focus-visible {
+  outline-offset: 2px;
+}
+.panel:focus-within {
+  outline: 2px solid var(--accent);
+}
+#bulk > div {
+  background: var(--page);
+}
+@media (max-width: 1100px) {
+  .planner,
+  .overview {
+    padding: 18px;
+  }
+  #days {
+    gap: 8px;
+  }
+  .dashboard {
+    gap: 22px;
+  }
+  #tabs button {
+    font-size: 13px;
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 900px) {
+  .dashboard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .overview {
+    grid-template-columns: 1fr auto 1fr;
+    gap: 14px;
+    padding: 20px;
+  }
+  .dial {
+    grid-row: 1;
+    max-width: 118px;
+  }
+  .art {
+    width: min(80%, 96px);
+  }
+  .wrap {
+    width: min(680px, 91%);
+  }
+  .local {
+    font-size: 16px;
+  }
+  .local strong {
+    font-size: 36px;
+  }
+  .upcoming {
+    min-height: 40px;
+  }
+}
+@media (max-width: 600px) {
+  header .bar {
+    height: 66px;
+    gap: 10px;
+  }
+  main.wrap {
+    padding-top: 8px;
+  }
+  #settings,
+  #logout {
+    font-size: 0;
+    gap: 0;
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+  }
+  #settings svg,
+  #logout svg {
+    display: block;
+  }
+  .overview {
+    gap: 16px 6px;
+    padding: 16px;
+  }
+  .planner {
+    padding: 16px 12px;
+  }
+  .local strong {
+    font-size: 29px;
+  }
+  .local {
+    font-size: 14px;
+  }
+  .local small {
+    font-size: 11px;
+  }
+  .upcoming {
+    font-size: 12px;
+    padding-inline: 12px;
+  }
+  #tabs {
+    margin: 15px 0;
+  }
+  #tabs button {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+  #days {
+    gap: 6px;
+  }
+  #days button {
+    padding: 9px 0 6px;
+  }
+  #days b {
+    font-size: 17px;
+  }
+  #week .bar {
+    gap: 9px;
+  }
+  #week button:not(#days button) {
+    min-height: 36px;
+    padding: 4px;
+    font-size: 12px;
+  }
+  #week #prev,
+  #week #next {
+    width: 36px;
+  }
+  #week #today {
+    padding-inline: 9px;
+  }
+  #month {
+    font-size: 15px;
+  }
+  #new {
+    font-size: 13px;
+    padding-inline: 13px;
+    gap: 4px;
+  }
+  #dayhead {
+    margin: 26px 0 14px;
+  }
+  #dayhead small {
+    max-width: 90px;
+    text-align: right;
+  }
+  #list .row {
+    padding: 17px;
+  }
+  .empty {
+    padding: 22px 10px;
+  }
+  #views {
+    top: 6px;
+  }
+  .actions {
+    gap: 12px;
+  }
+}
+@media (max-width: 375px) {
+  #month {
+    font-size: 13px;
+  }
+  #week .bar {
+    gap: 5px;
+  }
+  #new {
+    padding-inline: 8px;
+  }
+  h1 {
+    font-size: 19px;
+  }
+  #days {
+    gap: 4px;
+  }
+  #days b {
+    font-size: 16px;
+  }
+  #tabs button {
+    font-size: 12px;
+  }
+  .local strong {
+    font-size: 25px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes liftIn {
+    from {
+      box-shadow: 0 0 0 transparent;
+      transform: translateY(8px) scale(0.985);
+    }
+  }
+  @keyframes floatArt {
+    to {
+      transform: rotate(18deg) scale(0.9, 1.1);
+      border-radius: 35% 60% 38% 68%;
+    }
+  }
+  .art i {
+    animation: floatArt 2.1s ease-in-out alternate 2;
+  }
+  .overview,
+  .planner,
+  #login,
+  .panel,
+  #routes,
+  #preview {
+    animation: liftIn 0.4s ease-out backwards;
+  }
+  .planner,
+  #routes {
+    animation-delay: 0.08s;
+  }
+  button,
+  .repeat input:before,
+  #remember:before {
+    transition:
+      transform 0.18s,
+      box-shadow 0.18s,
+      background-color 0.18s;
+  }
+  button:enabled:active {
+    transform: scale(0.97);
+  }
+}
+@media (forced-colors: active) {
+  .repeat input,
+  #remember {
+    appearance: auto;
+  }
+  .repeat input:before,
+  #remember:before {
+    display: none;
+  }
+  button,
+  select,
+  input,
+  .date {
+    border: 1px solid ButtonText;
+  }
+}
+@media (max-width: 420px) {
+  #dayhead {
+    flex-direction: row;
+    align-items: center;
+  }
+  #dayhead small {
+    max-width: none;
+  }
+  #tabs {
+    gap: 4px;
+  }
+}
+@media (max-width: 360px) {
+  #dayhead small {
+    max-width: 86px;
+  }
 }

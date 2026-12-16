@@ -13,6 +13,7 @@ const digest = (value) => createHash("sha256").update(value).digest();
 const hour = 3600;
 export function authentication(db, env, now = Date.now) {
   const name = env.ADMIN_USERNAME || "admin";
+  if (!normalize(name)) throw Error("Задайте непустой ADMIN_USERNAME.");
   const username = digest(normalize(name)),
     password = digest(env.ADMIN_PASSWORD);
   const sessionKey = createHmac("sha256", password).update(username).digest();
@@ -98,6 +99,13 @@ export function authentication(db, env, now = Date.now) {
       )
         return reply(403, "Запрос отклонён. Обновите страницу.");
       if (logout) {
+        const current = valid.get(id, now());
+        if (
+          current &&
+          req.headers["x-account"] &&
+          req.headers["x-account"] !== current.owner
+        )
+          return reply(409, "Аккаунт изменился. Обновите страницу.");
         remove.run(id);
         set("", 0);
         answer({ ok: true });
@@ -223,7 +231,10 @@ export function authentication(db, env, now = Date.now) {
         }
       }
       attempts.delete(identity);
-      attempts.delete(failures);
+      // A successful login cancels only its own attempt, not unrelated failures.
+      const peerBucket = buckets.find((b) => b.k === failures).record;
+      if (--peerBucket.count === 0 && attempts.get(failures) === peerBucket)
+        attempts.delete(failures);
       const remember = input.remember === true,
         seconds = remember ? 30 * 24 * hour : 12 * hour;
       const fresh = randomBytes(32).toString("base64url");

@@ -99,3 +99,21 @@ test("Temporary throttling and recovery", async () => {
   advance(60001);
   assert.equal((await request("/auth/login", credentials)).status, 200);
 });
+test("A stale tab cannot sign out the active account", async () => {
+  const { request, credentials } = fixture();
+  const { cookie } = await request("/auth/login", credentials);
+  const stale = await request("/auth/logout", {}, cookie, {
+    "x-account": "old",
+  });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.cookie, undefined);
+  assert.equal((await request("/auth/session", null, cookie)).status, 200);
+});
+test("A successful login leaves unrelated failures in the same window", async () => {
+  const { request, credentials } = fixture();
+  for (let i = 0; i < 7; i++)
+    assert.equal((await request("/auth/login", {})).status, 401);
+  assert.equal((await request("/auth/login", credentials)).status, 200);
+  assert.equal((await request("/auth/login", {})).status, 401);
+  assert.equal((await request("/auth/login", credentials)).status, 429);
+});

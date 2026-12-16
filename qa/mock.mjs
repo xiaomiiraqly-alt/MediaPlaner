@@ -1,5 +1,9 @@
 // Isolated UI test process. Never send requests to real channels.
 globalThis.fetch = async (url, options) => {
+  process.send?.({
+    delivery: new URL(url).pathname.split("/").at(-1),
+    at: Date.now(),
+  });
   if (url.includes("telegram.org"))
     return Response.json({ result: { message_id: 123 } });
   if (url.includes("max.ru"))

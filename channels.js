@@ -28,18 +28,40 @@ export function channels(db, env, dir) {
       Buffer.concat([dec.update(bytes.subarray(28)), dec.final()]),
     );
   };
+  // Authenticate the external key before the scheduler can touch pending jobs.
+  // No additional key fingerprint or plaintext is persisted.
+  const first = db.prepare("SELECT owner FROM channels LIMIT 1").get();
+  if (first) {
+    try {
+      read(first.owner);
+    } catch {
+      throw Error(
+        "Не удалось расшифровать каналы. Проверьте ключ и резервную копию базы.",
+      );
+    }
+  }
   const save = (owner, input) => {
     if (owner === "owner") throw Error("Каналы владельца задаются в .env");
+    if (!input || typeof input !== "object" || Array.isArray(input))
+      throw Error("Проверьте настройки каналов.");
     const next = { ...read(owner) };
+    function field(k) {
+      if (typeof input[k] !== "string")
+        throw Error("Проверьте настройки каналов.");
+      return input[k].trim();
+    }
     for (const k of ["NAME_A", "NAME_B"]) {
-      const name = String(input[k] ?? "").trim();
+      if (!Object.hasOwn(input, k)) continue;
+      const name = field(k);
       if (name.length > 60)
         throw Error("Сократите название аккаунта до 60 символов.");
       next[k] = name;
     }
     for (const net of nets) {
       const n = net.toUpperCase();
-      const token = String(input[n + "_TOKEN"] ?? "").trim();
+      const token = Object.hasOwn(input, n + "_TOKEN")
+        ? field(n + "_TOKEN")
+        : "";
       if (input[n + "_CLEAR"] === true) {
         for (const s of ["TOKEN", "A", "B"]) delete next[n + "_" + s];
         continue;
@@ -54,11 +76,12 @@ export function channels(db, env, dir) {
       }
       for (const suffix of ["A", "B"]) {
         const k = n + "_" + suffix;
-        next[k] = String(input[k] ?? "").trim();
+        if (!Object.hasOwn(input, k)) continue;
+        next[k] = field(k);
         if (next[k].length > 64) throw Error(n + " — слишком длинный ID.");
       }
       const c = settings(next)[net];
-      if (c.ids.a && c.ids.a.toLowerCase() === c.ids.b.toLowerCase())
+      if (c.ids.a && c.ids.a.toLowerCase() === c.ids.b?.toLowerCase())
         throw Error(n + " — выберите разные каналы.");
       for (const k of ["a", "b"])
         if (c.ids[k] && !c.ready[k])

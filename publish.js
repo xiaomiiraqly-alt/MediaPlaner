@@ -10,7 +10,7 @@ export function settings(env) {
           ? /^[1-9]\d*$/
           : net === "tg"
             ? /^(?:-100\d+|@[\w]+)$/
-            : /^-\d+$/
+            : /^-[1-9]\d*$/
         ).test(id || "");
       return [
         net,
@@ -20,7 +20,9 @@ export function settings(env) {
           ready: Object.fromEntries(
             ["a", "b"].map((k) => [
               k,
-              !!token && valid(ids[k]) && ids.a !== ids.b,
+              !!token &&
+                valid(ids[k]) &&
+                ids.a?.toLowerCase() !== ids.b?.toLowerCase(),
             ]),
           ),
         },
@@ -32,6 +34,10 @@ export async function publish(p, j, c, source, request = fetch) {
   const { net, to, from } = j,
     { ids, token } = c,
     id = ids[to];
+  if (!["tg", "max", "vk"].includes(net) || !["a", "b"].includes(to))
+    throw Error("Неверный адресат");
+  if (from && (!source || from === to || !["a", "b"].includes(from)))
+    throw Error("Нет подтверждённого оригинала для репоста");
   const { text } = render(p.doc, net, p.photo);
   const file =
     p.photo && !from
@@ -45,7 +51,16 @@ export async function publish(p, j, c, source, request = fetch) {
     data.append(name, file, "image.jpg");
     return data;
   }
+  function confirmed(id) {
+    const valid =
+      net === "max"
+        ? typeof id === "string" && id.trim().length > 0
+        : Number.isSafeInteger(id) && id > 0;
+    if (!valid) throw Error("Нет подтверждения");
+    return id;
+  }
   async function post(url, body, headers = {}) {
+    if (new URL(url).protocol !== "https:") throw Error("Требуется HTTPS");
     const r = await request(url, {
       method: "POST",
       body,
@@ -81,7 +96,7 @@ export async function publish(p, j, c, source, request = fetch) {
       file ? form("photo", fields) : JSON.stringify(fields),
       file ? {} : { "Content-Type": "application/json" },
     );
-    return x.result.message_id;
+    return confirmed(x.result.message_id);
   }
   if (net === "max") {
     const call = async (path, data) =>
@@ -95,13 +110,17 @@ export async function publish(p, j, c, source, request = fetch) {
     if (file) {
       const upload = await call("uploads?type=image", {});
       let payload = await post(upload.url, form("data"));
+      const photos = Object.values(payload.photos || {});
+      if (!payload.token && !photos.some((item) => item?.token))
+        throw Error("API MAX — фото не загружено");
       data.attachments = [{ type: "image", payload }];
     }
     for (let i = 0; ; i++) {
       try {
-        return (
-          await call("messages?disable_link_preview=true&chat_id=" + id, data)
-        ).message.body.mid;
+        return confirmed(
+          (await call("messages?disable_link_preview=true&chat_id=" + id, data))
+            .message.body.mid,
+        );
       } catch (e) {
         if (!file || !e.message.endsWith("attachment.not.ready") || i >= 4)
           throw e;
@@ -117,25 +136,33 @@ export async function publish(p, j, c, source, request = fetch) {
       )
     ).response;
   if (from)
-    return (
-      await vk("wall.repost", {
-        object: "wall-" + ids[from] + "_" + source,
-        group_id: id,
-      })
-    ).post_id;
+    return confirmed(
+      (
+        await vk("wall.repost", {
+          object: "wall-" + ids[from] + "_" + source,
+          group_id: id,
+        })
+      ).post_id,
+    );
   let fields = { owner_id: "-" + id, from_group: 1, message: text };
+  // Stable for a retry after a timeout, distinct for two independent posts.
+  if (p.id) fields.guid = p.id + "-" + to;
   if (file) {
     let { upload_url } = await vk("photos.getWallUploadServer", {
       group_id: id,
     });
     let { photo, server, hash } = await post(upload_url, form("photo"));
+    if (!photo || !hash || !server || photo === "[]")
+      throw Error("API VK — фото не загружено");
     let [saved] = await vk("photos.saveWallPhoto", {
       group_id: id,
       photo,
       server,
       hash,
     });
+    if (!saved?.owner_id || !saved.id)
+      throw Error("API VK — фото не сохранено");
     fields.attachments = "photo" + saved.owner_id + "_" + saved.id;
   }
-  return (await vk("wall.post", fields)).post_id;
+  return confirmed((await vk("wall.post", fields)).post_id);
 }

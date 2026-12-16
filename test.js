@@ -231,7 +231,7 @@ test("Photo delivery uses each network's upload and attachment format", async ()
       });
     if (url === "https://upload.test/vk") {
       assert.ok(body.get("photo"));
-      return Response.json({ photo: "[]", server: 3, hash: "hash" });
+      return Response.json({ photo: "[{photo}]", server: 3, hash: "hash" });
     }
     if (url.endsWith("photos.saveWallPhoto"))
       return Response.json({ response: [{ owner_id: -11, id: 1 }] });
@@ -242,4 +242,134 @@ test("Photo delivery uses each network's upload and attachment format", async ()
   for (const net of nets)
     assert.ok(await publish(p, { net, to: "a" }, cfg[net], null, request));
   assert.equal(sent.length, 8);
+});
+
+test("VK keeps one guid per original across retries and restarts", async () => {
+  const p = { ...prepare(input, cfg), id: "record-1" };
+  const keys = [];
+  for (const to of ["a", "b", "a"])
+    await publish(
+      structuredClone(p),
+      { net: "vk", to },
+      cfg.vk,
+      null,
+      async (url, { body }) => {
+        keys.push(body.get("guid"));
+        return Response.json({ response: { post_id: 8 } });
+      },
+    );
+  assert.ok(keys[0]);
+  assert.equal(keys[0], keys[2]);
+  assert.notEqual(keys[0], keys[1]);
+});
+
+test("invalid confirmation blocks the repost in each network", async () => {
+  const p = prepare(input, cfg);
+  let calls = 0;
+  const send = (p, j, c, id) =>
+    publish(p, j, c, id, async () => {
+      calls++;
+      return Response.json({
+        response: { post_id: -1 },
+        result: { message_id: {} },
+        message: { body: { mid: " " } },
+      });
+    });
+  await dispatch(p, cfg, () => {}, send);
+  assert.equal(calls, 3);
+  assert.equal(p.status, "error");
+  for (const j of p.jobs) assert.equal(j.state, j.from ? "blocked" : "error");
+});
+
+test("a missing original never turns into a direct post or cross-network repost", async () => {
+  const p = prepare(input, cfg);
+  p.jobs.shift();
+  const sent = [];
+  await dispatch(
+    p,
+    cfg,
+    () => {},
+    async (_, j) => {
+      sent.push(j.net);
+      return 1;
+    },
+  );
+  assert.equal(p.jobs[0].state, "blocked");
+  assert.ok(!sent.includes("vk"));
+});
+
+test("an empty upload response stops before publication", async () => {
+  for (const net of ["vk", "max"]) {
+    let calls = 0;
+    const request = async () => {
+      calls++;
+      const url = "https://upload.test/photo";
+      return Response.json(
+        calls === 1 ? { url, response: { upload_url: url } } : {},
+      );
+    };
+    await assert.rejects(
+      publish(
+        { doc, photo: "data:image/jpeg;base64,/9j/2Q==" },
+        { net, to: "a" },
+        cfg[net],
+        null,
+        request,
+      ),
+      /фото не загружено/,
+    );
+    assert.equal(calls, 2);
+  }
+});
+
+test("Telegram flattens nested quotes and separates code in headings", () => {
+  const heading = {
+    type: "heading",
+    content: [
+      { type: "text", text: "Версия " },
+      { type: "text", text: "1", marks: [{ type: "code" }] },
+    ],
+  };
+  assert.equal(render(heading, "tg").html, "<b>Версия </b><code>1</code>");
+  const quote = (child) => ({ type: "blockquote", content: [child] });
+  assert.equal(
+    render(quote(quote(doc)), "tg").html,
+    "<blockquote><b>&lt;A&amp;B&gt;</b></blockquote>",
+  );
+});
+
+test("channel settings reject equivalent Telegram handles and invalid MAX IDs", () => {
+  const c = settings({
+    TG_TOKEN: "test",
+    TG_A: "@News",
+    TG_B: "@news",
+    MAX_TOKEN: "test",
+    MAX_A: "-01",
+    MAX_B: "-1",
+  });
+  assert.deepEqual(c.tg.ready, { a: false, b: false });
+  assert.deepEqual(c.max.ready, { a: false, b: true });
+});
+
+test("JPEG metadata and Telegram dimensions checked before scheduling", () => {
+  const jpeg = (width) => {
+    const bytes = Buffer.from(
+      "ffd8ffe000040000ffc0000b080001000101011100ffda0008010100003f0034ffd9",
+      "hex",
+    );
+    bytes.writeUInt16BE(width, 15);
+    return "data:image/jpeg;base64," + bytes.toString("base64");
+  };
+  assert.throws(
+    () => prepare({ ...input, photo: "data:image/jpeg;base64,/9j/2Q==" }, cfg),
+    /JPEG/,
+  );
+  assert.throws(() => prepare({ ...input, photo: jpeg(21) }, cfg), /Telegram/);
+  assert.ok(prepare({ ...input, photo: jpeg(20) }, cfg));
+  assert.ok(
+    prepare(
+      { ...input, modes: { vk: "a", max: "", tg: "" }, photo: jpeg(21) },
+      cfg,
+    ),
+  );
 });

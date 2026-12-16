@@ -14,7 +14,7 @@ const tags = {
 };
 export function render(doc, net, photo) {
   let plain = "";
-  function visit(n, depth = 0) {
+  function visit(n, depth = 0, quoted = false) {
     if (depth > 20) throw Error("Слишком много вложенных блоков");
     const add = (t) => {
       plain += t;
@@ -22,7 +22,7 @@ export function render(doc, net, photo) {
     };
     let inner = (sep = "") =>
       (n.content || [])
-        .map((v, i) => (i ? add(sep) : "") + visit(v, depth + 1))
+        .map((v, i) => (i ? add(sep) : "") + visit(v, depth + 1, quoted))
         .join("");
     switch (n.type) {
       case "doc":
@@ -32,8 +32,23 @@ export function render(doc, net, photo) {
       case "hardBreak":
         return add("\n");
       case "heading":
+        // Telegram forbids nesting code inside a bold entity.
+        if (
+          net === "tg" &&
+          n.content?.some((v) => v.marks?.some((mark) => mark.type === "code"))
+        )
+          return n.content
+            .map((v) => {
+              const t = visit(v, depth + 1, quoted);
+              return v.marks?.some((m) => ["code", "bold"].includes(m.type))
+                ? t
+                : "<b>" + t + "</b>";
+            })
+            .join("");
         return net === "vk" ? inner() : "<b>" + inner() + "</b>";
       case "blockquote":
+        if (net === "tg" && quoted) return inner("\n");
+        quoted = true;
         return net === "vk"
           ? add("❝ ") + inner("\n")
           : "<blockquote>" + inner("\n") + "</blockquote>";
@@ -47,7 +62,7 @@ export function render(doc, net, photo) {
                   (n.type === "bulletList"
                     ? "• "
                     : (Number(n.attrs?.start) || 1) + i + ". "),
-              ) + visit(v, depth + 1),
+              ) + visit(v, depth + 1, quoted),
           )
           .join("");
       case "listItem":

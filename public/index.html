@@ -56,38 +56,104 @@
         <div class="wrap bar">
           <strong><i data-lucide="layers"></i>MediaPlaner</strong
           ><span class="grow"></span
-          ><button id="settings"><i data-lucide="settings"></i>Каналы</button
-          ><button id="logout" title="Завершить сеанс">
+          ><button id="settings" aria-label="Каналы">
+            <i data-lucide="settings"></i>Каналы</button
+          ><button id="logout" aria-label="Выйти" title="Завершить сеанс">
             <i data-lucide="log-out"></i>Выйти
           </button>
         </div>
       </header>
       <main class="wrap">
         <section id="home">
-          <div class="bar">
-            <h1>Публикации</h1>
-            <div class="grow"></div>
-            <button class="primary" id="new">
-              <i data-lucide="plus"></i>Новый пост
-            </button>
-          </div>
-          <nav id="tabs" aria-label="Разделы"></nav>
-          <div id="week">
-            <div class="bar">
-              <h2 id="month"></h2>
-              <div class="grow"></div>
-              <button id="today">Сегодня</button
-              ><button id="prev" aria-label="Предыдущая неделя">
-                <i data-lucide="chevron-left"></i></button
-              ><button id="next" aria-label="Следующая неделя">
-                <i data-lucide="chevron-right"></i>
-              </button>
+          <div class="dashboard">
+            <section class="overview" aria-label="Сводка на сегодня">
+              <div class="dial" aria-hidden="true">
+                <svg viewBox="0 0 120 120">
+                  <circle
+                    cx="60"
+                    cy="60"
+                    r="48"
+                    fill="none"
+                    stroke="#939f98"
+                    stroke-width="3"
+                    pathLength="60"
+                    stroke-dasharray=".18  .82"
+                  />
+                  <circle
+                    cx="60"
+                    cy="60"
+                    r="48"
+                    fill="none"
+                    stroke="#45524b"
+                    stroke-width="7"
+                    pathLength="12"
+                    stroke-dasharray=".06 .94"
+                  />
+                  <circle
+                    id="elapsed"
+                    cx="60"
+                    cy="60"
+                    r="43"
+                    fill="none"
+                    stroke="#ff6535"
+                    stroke-width="2.7"
+                    stroke-linecap="round"
+                    pathLength="60"
+                    transform="rotate(-90 60 60)"
+                  />
+                  <path
+                    id="hourHand"
+                    d="M60 60V36"
+                    stroke="#27312b"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                  />
+                  <path
+                    id="minuteHand"
+                    d="M60 65V22"
+                    stroke="#27312b"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                  />
+                  <circle cx="60" cy="60" r="3" fill="#ff6736" />
+                </svg>
+              </div>
+              <div class="local">
+                <span id="localDate"></span><strong id="localTime"></strong
+                ><small>Москва · UTC+3</small>
+              </div>
+              <div class="art" aria-hidden="true"><i></i></div>
+              <div class="upcoming">
+                <span>Ближайший пост</span><b id="upNext"></b>
+              </div>
+            </section>
+            <div class="planner">
+              <div class="bar">
+                <h1>Публикации</h1>
+                <div class="grow"></div>
+                <button class="primary" id="new">
+                  <i data-lucide="plus"></i>Новый пост
+                </button>
+              </div>
+              <nav id="tabs" aria-label="Разделы"></nav>
+              <div id="week">
+                <div class="bar">
+                  <h2 id="month"></h2>
+                  <div class="grow"></div>
+                  <button id="today">Сегодня</button
+                  ><button id="prev" aria-label="Предыдущая неделя">
+                    <i data-lucide="chevron-left"></i></button
+                  ><button id="next" aria-label="Следующая неделя">
+                    <i data-lucide="chevron-right"></i>
+                  </button>
+                </div>
+                <div id="days"></div>
+              </div>
             </div>
-            <div id="days"></div>
           </div>
           <div class="bar" id="dayhead">
             <h2 id="daylabel"></h2>
-            <small>Московское время</small>
+            <small>МСК</small>
           </div>
           <div id="list"></div>
         </section>

@@ -121,9 +121,13 @@ const filters = {
   done: "Опубликовано",
   error: "Ошибки",
 };
+let refreshId = 0,
+  opening = 0;
 async function refresh(force = false) {
+  const id = ++refreshId;
   try {
     const next = await api();
+    if (id !== refreshId) return;
     if (data && JSON.stringify(data) === JSON.stringify(next) && !force) return;
     data = next;
     draw();
@@ -131,11 +135,38 @@ async function refresh(force = false) {
     toast(e.message);
   }
 }
+function updateClock() {
+  if ($("workspace").hidden || $("home").hidden) return;
+  const now = Date.now();
+  const time = stamp(now).slice(-5);
+  const [h, m] = time.split(":").map(Number);
+  $("localTime").textContent = time;
+  $("localDate").textContent = fmt(now, { day: "numeric", month: "long" });
+  $("hourHand").setAttribute(
+    "transform",
+    "rotate(" + (30 * h + m / 2) + " 60 60)",
+  );
+  $("minuteHand").setAttribute("transform", "rotate(" + 6 * m + " 60 60)");
+  $("elapsed").setAttribute("stroke-dasharray", m + " 60");
+}
+setInterval(updateClock, 10000);
 function draw() {
+  updateClock();
   const focused = document.activeElement;
   const posts = data.posts.flatMap((p) =>
     p.slots?.length ? p.slots.map((slot) => ({ ...p, ...slot })) : [p],
   );
+  const next = posts
+    .filter((p) => p.status === "scheduled")
+    .sort((a, b) => a.at - b.at)[0];
+  $("upNext").textContent = next
+    ? fmt(next.at, {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "Нет в плане";
   $("tabs").innerHTML = Object.entries(filters)
     .map(([k, label]) => {
       let total =
@@ -363,6 +394,15 @@ click("saveChannels", async () => {
   try {
     await api("/channels", fields);
     await refresh(true);
+    if (!$("compose").hidden) {
+      for (const n of nets) {
+        for (const k of ["a", "b"])
+          $(n).querySelector('option[value="' + k + '"]').textContent =
+            data.labels[k];
+        syncRow(n);
+      }
+      preview();
+    }
     $("info").close();
     toast("Настройки сохранены. Для проверки прав используйте тестовый канал.");
   } catch (e) {
@@ -408,16 +448,15 @@ click("settings", () => {
 });
 click("new", () => openPost());
 click("list", async (e) => {
-  let id = e.target.closest("[data-id]")?.dataset.id;
-  if (id)
-    try {
-      openPost(
-        await api("/" + id),
-        e.target.closest("[data-id]")?.dataset.first,
-      );
-    } catch (e) {
-      toast(e.message);
-    }
+  const row = e.target.closest("[data-id]");
+  if (!row) return;
+  const request = ++opening;
+  try {
+    const post = await api("/" + row.dataset.id);
+    if (request === opening) openPost(post, row.dataset.first);
+  } catch (e) {
+    if (request === opening) toast(e.message);
+  }
 });
 const editor = new Editor({
   element: $("editor"),
@@ -544,6 +583,7 @@ function syncRow(n) {
   $("row-" + n).classList.toggle("off", !k);
 }
 function openPost(p = {}, firstNet) {
+  ++opening;
   if (!data)
     return toast(
       "Данные ещё не загружены. Проверьте соединение и обновите страницу.",
@@ -618,13 +658,14 @@ function openPost(p = {}, firstNet) {
     clock.onfocus = () => clock.select();
     clock.oninput = (e) => {
       if (
-        /^\d{3,4}$/.test(clock.value) &&
+        /^\d{4}$/.test(clock.value) &&
         e.inputType !== "deleteContentBackward"
       )
         clock.value = clock.value.slice(0, 2) + ":" + clock.value.slice(2);
       change();
     };
     clock.onblur = () => {
+      clock.value = clock.value.replace(/^(\d)(\d{2})$/, "0$1:$2");
       if (/^\d{1,2}$/.test(clock.value))
         clock.value = clock.value.padStart(2, "0") + ":00";
       if (/^\d:\d{2}$/.test(clock.value)) clock.value = "0" + clock.value;
@@ -634,6 +675,9 @@ function openPost(p = {}, firstNet) {
   network = firstNet || nets.find((n) => $(n).value) || "vk";
   editor.setEditable(!locked, false);
   editor.commands.setContent(p.doc || "", { emitUpdate: false });
+  // A new document must not inherit the previous post's undo stack.
+  const { doc, plugins } = editor.state;
+  editor.view.updateState(editor.state.constructor.create({ doc, plugins }));
   $("report").innerHTML = locked
     ? "<h2>Статус отправки · МСК</h2>" +
       p.jobs
@@ -695,6 +739,7 @@ function preview() {
   try {
     r = render(editor.getJSON(), n, photo);
   } catch (e) {
+    $("count").textContent = $("hint").textContent = "";
     $("preview").textContent = e.message;
     return;
   }
@@ -753,7 +798,8 @@ click("attach", () => {
 $("file").onchange = async (e) => {
   let file = e.target.files[0];
   e.target.value = "";
-  if (!file) return;
+  if (!file || busy) return;
+  $("attach").disabled = true;
   let owner = current;
   busy = true;
   try {
@@ -774,6 +820,7 @@ $("file").onchange = async (e) => {
   } catch {
     toast("Не удалось прочитать фото");
   } finally {
+    $("attach").disabled = false;
     busy = false;
   }
 };
@@ -850,6 +897,7 @@ async function submit(action) {
         }
     }
     const at = Math.min(...Object.values(times));
+    $("compose").inert = true;
     await api("", {
       id: current.id,
       rev: current.rev,
@@ -885,8 +933,10 @@ async function submit(action) {
         ? "Связь с сервером прервалась. Проверьте календарь перед повторной отправкой."
         : e.message;
     $("problem").hidden = false;
+    $("compose").inert = false;
     $("problem").focus();
   } finally {
+    $("compose").inert = false;
     busy = false;
   }
 }
@@ -1046,6 +1096,11 @@ click("logout", async () => {
   $("logout").disabled = true;
   try {
     const r = await authPost("logout");
+    if (r.status === 409) {
+      await session();
+      $("logout").disabled = false;
+      return;
+    }
     if (!r.ok) throw Error();
     accounts?.postMessage("logout");
     clearScreen();

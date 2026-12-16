@@ -1,15 +1,53 @@
 import { routes, render } from "./format.js";
+// Inspect JPEG frame metadata without decoding the image or allocating a bitmap.
+function imageSize(photo) {
+  const invalid = new Error("Выберите корректное изображение JPEG.");
+  if (
+    typeof photo !== "string" ||
+    !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(photo)
+  )
+    throw invalid;
+  const bytes = Buffer.from(photo.slice(photo.indexOf(",") + 1), "base64");
+  if (bytes.length < 16 || bytes.readUInt16BE(bytes.length - 2) !== 0xffd9)
+    throw invalid;
+  let dimensions;
+  for (let i = 2; i + 4 < bytes.length; ) {
+    if (bytes[i++] !== 0xff) throw invalid;
+    while (bytes[i] === 0xff) i++;
+    const marker = bytes[i++];
+    if (i + 2 > bytes.length) throw invalid;
+    const length = bytes.readUInt16BE(i);
+    if (length < 2 || i + length > bytes.length - 2) throw invalid;
+    if ([0xc0, 0xc1, 0xc2].includes(marker)) {
+      if (length < 8) throw invalid;
+      const height = bytes.readUInt16BE(i + 3),
+        width = bytes.readUInt16BE(i + 5);
+      if (!width || !height) throw invalid;
+      dimensions = { width, height };
+    }
+    if (marker === 0xda && dimensions && i + length < bytes.length - 2)
+      return dimensions;
+    i += length;
+  }
+  throw invalid;
+}
 export function prepare(input, config) {
   const { doc, modes, photo, action } = input;
   if (!["draft", "now", "schedule"].includes(action))
     throw Error("Неверное действие");
-  if (
-    photo &&
-    (typeof photo !== "string" ||
-      !/^data:image\/jpeg;base64,\/9j\/[a-z0-9+/]+=*$/i.test(photo))
-  )
-    throw Error("Неверное изображение");
   let jobs = routes(modes);
+  if (photo != null) {
+    const { width, height } = imageSize(photo);
+    if (
+      action !== "draft" &&
+      modes.tg &&
+      (width + height > 10000 ||
+        Math.max(width, height) > Math.min(width, height) * 20)
+    )
+      throw Error(
+        "Telegram — сумма ширины и высоты фото не должна превышать 10 000 пикселей, а соотношение сторон — 20:1.",
+      );
+  }
   if (!render(doc, "vk").plain.trim()) throw Error("Добавьте текст");
   const now = Date.now(),
     times = {};
@@ -37,7 +75,7 @@ export function prepare(input, config) {
             j.net.toUpperCase() +
             " · " +
             j.to.toUpperCase() +
-            " в .env",
+            " в настройках каналов",
         );
     }
     j.target = config[j.net].ids[j.to];
@@ -108,7 +146,7 @@ export async function dispatch(p, config, save, send, now = Date.now()) {
         if (j.state !== "wait" || timeOf(p, j) > now) continue;
         let parent =
           j.from && p.jobs.find((k) => k.net === net && k.to === j.from);
-        if (parent && parent.state !== "done") {
+        if (j.from && (!parent || parent.state !== "done" || !parent.remote)) {
           j.state = "blocked";
           continue;
         }

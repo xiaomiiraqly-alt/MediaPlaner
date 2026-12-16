@@ -50,9 +50,10 @@ try {
   await p.waitForSelector("#login");
   await p.evaluate(axe.source + ";void 0");
   const check = async (name) => {
-    await p.evaluate(() =>
-      Promise.all(document.getAnimations().map((a) => a.finished)),
-    );
+    await p.evaluate(() => {
+      for (const a of document.getAnimations())
+        if (Number.isFinite(a.effect.getComputedTiming().endTime)) a.finish();
+    });
     const result = await p.evaluate(async () => {
       const r = await window.axe.run(document, {
         runOnly: {
@@ -105,6 +106,9 @@ try {
   await check("channels");
   await p.keyboard.press("Escape");
   await p.click("#new");
+  await p.fill("#time-tg", "930");
+  await p.locator("#time-tg").blur();
+  assert.equal(await p.inputValue("#time-tg"), "09:30");
   await p.click("#schedule");
   await p.waitForSelector("#problem");
   await p.locator(".tiptap").fill("Контрольный пост");
@@ -168,6 +172,8 @@ try {
   await p.click("#delete");
   await p.waitForSelector(".empty");
   await p.click("#new");
+  await p.locator(".tiptap").press("Control+z");
+  assert.equal((await p.innerText(".tiptap")).trim(), "");
   await p.locator(".tiptap").fill("Публикация сейчас");
   await p.click("#now");
   await p.waitForSelector(".row");

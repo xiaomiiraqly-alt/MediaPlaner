@@ -9,7 +9,7 @@ import { publish } from "./publish.js";
 import { render } from "./format.js";
 process.umask(0o077);
 const env = process.env;
-if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 16)
+if (!env.ADMIN_PASSWORD?.trim() || Array.from(env.ADMIN_PASSWORD).length < 16)
   throw Error("Задайте ADMIN_PASSWORD от 16 символов");
 const dir = env.DATA_DIR || "data";
 mkdirSync(dir, { recursive: true });
@@ -25,6 +25,7 @@ if (
 )
   db.exec("ALTER TABLE posts ADD COLUMN owner TEXT NOT NULL DEFAULT 'owner'");
 db.exec("CREATE INDEX IF NOT EXISTS personal ON posts(owner,status)");
+const handleAuth = authentication(db, env);
 const vault = channels(db, env, dir);
 const get = (id, owner) =>
   JSON.parse(
@@ -53,18 +54,20 @@ function save(p, owner) {
     owner,
   );
 }
-for (let { id, owner } of db
-  .prepare("SELECT id,owner FROM posts WHERE status='sending'")
-  .all()) {
-  let p = get(id, owner);
+function recover() {
+  for (let { id, owner } of db
+    .prepare("SELECT id,owner FROM posts WHERE status='sending'")
+    .all()) {
+    let p = get(id, owner);
 
-  for (let j of p.jobs)
-    if (j.state === "sending") {
-      j.state = "error";
-      j.error = "Отправка прервана. Проверьте канал";
-    }
-  settle(p);
-  save(p, owner);
+    for (let j of p.jobs)
+      if (j.state === "sending") {
+        j.state = "error";
+        j.error = "Отправка прервана. Проверьте канал";
+      }
+    settle(p);
+    save(p, owner);
+  }
 }
 async function tick() {
   if (stopping) process.exit(0);
@@ -90,7 +93,6 @@ process.on("SIGTERM", () => {
   stopping = true;
 });
 let stopping = false;
-tick();
 const files = {
   "/latin.woff2": "font/woff2",
   "/cyrillic.woff2": "font/woff2",
@@ -99,7 +101,6 @@ const files = {
   "/app.js": "application/javascript",
   "/style.css": "text/css",
 };
-const handleAuth = authentication(db, env);
 const server = createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader(
@@ -254,6 +255,9 @@ const server = createServer(async (req, res) => {
 });
 server.requestTimeout = 60000;
 server.headersTimeout = 15000;
-server.listen(Number(env.PORT ?? 8080), env.HOST || "127.0.0.1", () =>
-  process.send?.({ port: server.address().port }),
-);
+server.listen(Number(env.PORT ?? 8080), env.HOST || "127.0.0.1", () => {
+  // Only the process that owns the listening socket may recover and dispatch.
+  recover();
+  tick();
+  process.send?.({ port: server.address().port });
+});
